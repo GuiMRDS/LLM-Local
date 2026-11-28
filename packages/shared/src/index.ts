@@ -1,0 +1,103 @@
+import { z } from "zod";
+
+/** Estado do Runtime — see GLOSSARY.md. */
+export const RuntimeState = z.enum([
+  "not_installed",
+  "stopped",
+  "starting",
+  "running",
+  "stopping",
+  "error",
+]);
+export type RuntimeState = z.infer<typeof RuntimeState>;
+
+export const ModelKind = z.enum(["chat", "embedding", "unknown"]);
+export type ModelKind = z.infer<typeof ModelKind>;
+
+/** Instância carregada. Memory fields are null when the Runtime doesn't report them. */
+export const LoadedInstance = z.object({
+  totalBytes: z.number().nullable(),
+  vramBytes: z.number().nullable(),
+  ramBytes: z.number().nullable(),
+  /** ISO timestamp; null means "stays until unloaded". */
+  expiresAt: z.string().nullable(),
+});
+export type LoadedInstance = z.infer<typeof LoadedInstance>;
+
+export const Model = z.object({
+  id: z.string(),
+  sizeBytes: z.number().nullable(),
+  family: z.string().nullable(),
+  parameterSize: z.string().nullable(),
+  quantization: z.string().nullable(),
+  kind: ModelKind,
+  loaded: LoadedInstance.nullable(),
+});
+export type Model = z.infer<typeof Model>;
+
+export const ActionKind = z.enum(["start", "stop", "load", "unload"]);
+export type ActionKind = z.infer<typeof ActionKind>;
+
+export const PendingAction = z.object({
+  kind: ActionKind,
+  modelId: z.string().optional(),
+});
+export type PendingAction = z.infer<typeof PendingAction>;
+
+export const RuntimeView = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  state: RuntimeState,
+  externallyStarted: z.boolean(),
+  installPath: z.string().nullable(),
+  /** Human-readable reason when state is "error". */
+  error: z.string().nullable(),
+  pendingAction: PendingAction.nullable(),
+  models: z.array(Model),
+});
+export type RuntimeView = z.infer<typeof RuntimeView>;
+
+export const Snapshot = z.object({
+  runtimes: z.array(RuntimeView),
+  system: z.object({
+    totalRamBytes: z.number(),
+    freeRamBytes: z.number(),
+  }),
+  updatedAt: z.string(),
+});
+export type Snapshot = z.infer<typeof Snapshot>;
+
+export const Action = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("start"), runtimeId: z.string() }),
+  z.object({ kind: z.literal("stop"), runtimeId: z.string() }),
+  z.object({ kind: z.literal("load"), runtimeId: z.string(), modelId: z.string() }),
+  z.object({ kind: z.literal("unload"), runtimeId: z.string(), modelId: z.string() }),
+]);
+export type Action = z.infer<typeof Action>;
+
+export const Notice = z.object({
+  id: z.string(),
+  level: z.enum(["info", "warning", "error"]),
+  runtimeId: z.string().nullable(),
+  message: z.string(),
+  at: z.string(),
+});
+export type Notice = z.infer<typeof Notice>;
+
+export const ApiError = z.object({
+  error: z.enum(["conflict", "not_found", "not_allowed", "action_failed", "bad_request"]),
+  message: z.string(),
+});
+export type ApiError = z.infer<typeof ApiError>;
+
+export const Health = z.object({
+  app: z.literal("llm-local"),
+  version: z.string(),
+});
+export type Health = z.infer<typeof Health>;
+
+export const APP_ID = "llm-local" as const;
+export const DEFAULT_PORT = 4317;
+
+/** SSE event names sent on /api/events. */
+export const SSE_EVENTS = { snapshot: "snapshot", notice: "notice" } as const;

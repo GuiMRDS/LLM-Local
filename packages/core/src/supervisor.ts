@@ -1,0 +1,375 @@
+import os from "node:os";
+import type {
+  Action,
+  Model,
+  Notice,
+  PendingAction,
+  RuntimeState,
+  RuntimeView,
+  Snapshot,
+} from "@llm-local/shared";
+import { actionFailed, conflict, notAllowed, notFound } from "./errors.ts";
+import type { LoadedInstanceInfo, ModelInfo, RuntimeProvider } from "./provider.ts";
+
+export type SupervisorEvent =
+  { type: "snapshot"; snapshot: Snapshot } | { type: "notice"; notice: Notice };
+
+/** Last full model lists, keyed by Runtime id. Fills gaps in offline listings. */
+export interface ModelCache {
+  load(): Promise<Record<string, ModelInfo[]>>;
+  save(data: Record<string, ModelInfo[]>): Promise<void>;
+}
+
+export interface SupervisorOptions {
+  providers: RuntimeProvider[];
+  modelCache?: ModelCache;
+  systemMemory?: () => { totalRamBytes: number; freeRamBytes: number };
+  intervals?: { runningMs?: number; idleMs?: number; detectMs?: number };
+  now?: () => Date;
+}
+
+export interface RuntimeSupervisor {
+  /** Detects and reads every Runtime once, then keeps polling. */
+  start(): Promise<void>;
+  dispose(): Promise<void>;
+  getSnapshot(): Snapshot;
+  subscribe(listener: (e: SupervisorEvent) => void): () => void;
+  /** Throws SupervisorError: conflict | not_found | not_allowed | action_failed. */
+  perform(action: Action): Promise<void>;
+}
+
+interface Entry {
+  provider: RuntimeProvider;
+  detected: boolean;
+  lastDetectAt: number;
+  lastModelsAt: number;
+  installPath: string | null;
+  installed: boolean;
+  state: RuntimeState;
+  externallyStarted: boolean;
+  error: string | null;
+  /** Error from a failed start, shown until the Runtime runs or a new start begins. */
+  startError: string | null;
+  pending: PendingAction | null;
+  models: ModelInfo[];
+  instances: LoadedInstanceInfo[];
+  timer: ReturnType<typeof setTimeout> | null;
+  refreshing: Promise<void> | null;
+}
+
+const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const RAM_ROUNDING = 100 * 1024 * 1024;
+
+export function createSupervisor(opts: SupervisorOptions): RuntimeSupervisor {
+  const runningMs = opts.intervals?.runningMs ?? 2000;
+  const idleMs = opts.intervals?.idleMs ?? 5000;
+  const detectMs = opts.intervals?.detectMs ?? 30_000;
+  const now = opts.now ?? (() => new Date());
+  const systemMemory =
+    opts.systemMemory ?? (() => ({ totalRamBytes: os.totalmem(), freeRamBytes: os.freemem() }));
+
+  const entries = new Map<string, Entry>();
+  for (const provider of opts.providers) {
+    entries.set(provider.id, {
+      provider,
+      detected: false,
+      lastDetectAt: 0,
+      lastModelsAt: 0,
+      installPath: null,
+      installed: false,
+      state: "not_installed",
+      externallyStarted: false,
+      error: null,
+      startError: null,
+      pending: null,
+      models: [],
+      instances: [],
+      timer: null,
+      refreshing: null,
+    });
+  }
+
+  const listeners = new Set<(e: SupervisorEvent) => void>();
+  let cache: Record<string, ModelInfo[]> = {};
+  let disposed = false;
+  let lastSignature = "";
+  let noticeSeq = 0;
+
+  const emit = (e: SupervisorEvent) => {
+    for (const l of listeners) {
+      try {
+        l(e);
+      } catch {
+        // a broken listener must not break the Supervisor
+      }
+    }
+  };
+
+  const notice = (level: Notice["level"], runtimeId: string | null, message: string) =>
+    emit({
+      type: "notice",
+      notice: { id: String(++noticeSeq), level, runtimeId, message, at: now().toISOString() },
+    });
+
+  const view = (e: Entry): RuntimeView => {
+    const byModel = new Map(e.instances.map((i) => [i.modelId, i]));
+    const models: Model[] = e.models.map((m) => {
+      const inst = byModel.get(m.id);
+      return {
+        ...m,
+        loaded: inst
+          ? {
+              totalBytes: inst.totalBytes,
+              vramBytes: inst.vramBytes,
+              ramBytes: inst.ramBytes,
+              expiresAt: inst.expiresAt,
+            }
+          : null,
+      };
+    });
+    return {
+      id: e.provider.id,
+      displayName: e.provider.displayName,
+      state: e.state,
+      externallyStarted: e.externallyStarted,
+      installPath: e.installPath,
+      error: e.error,
+      pendingAction: e.pending,
+      models,
+    };
+  };
+
+  const getSnapshot = (): Snapshot => ({
+    runtimes: [...entries.values()].map(view),
+    system: systemMemory(),
+    updatedAt: now().toISOString(),
+  });
+
+  /** Emits a snapshot only when something visible changed. */
+  const publish = (force = false) => {
+    const snap = getSnapshot();
+    const signature = JSON.stringify({
+      r: snap.runtimes,
+      f: Math.round(snap.system.freeRamBytes / RAM_ROUNDING),
+    });
+    if (!force && signature === lastSignature) return;
+    lastSignature = signature;
+    emit({ type: "snapshot", snapshot: snap });
+  };
+
+  /** Offline listings may lack fields; fill them from the last full listing. */
+  const mergeWithCache = (runtimeId: string, models: ModelInfo[]): ModelInfo[] => {
+    const known = new Map((cache[runtimeId] ?? []).map((m) => [m.id, m]));
+    return models.map((m) => {
+      const c = known.get(m.id);
+      if (!c) return m;
+      return {
+        id: m.id,
+        sizeBytes: m.sizeBytes ?? c.sizeBytes,
+        family: m.family ?? c.family,
+        parameterSize: m.parameterSize ?? c.parameterSize,
+        quantization: m.quantization ?? c.quantization,
+        kind: m.kind === "unknown" ? c.kind : m.kind,
+      };
+    });
+  };
+
+  const refreshModels = async (e: Entry, running: boolean) => {
+    const id = e.provider.id;
+    const listed = await e.provider.listModels();
+    e.models = mergeWithCache(id, listed);
+    e.lastModelsAt = Date.now();
+    if (running && opts.modelCache) {
+      cache = { ...cache, [id]: e.models };
+      await opts.modelCache.save(cache).catch(() => {});
+    }
+  };
+
+  const doRefresh = async (e: Entry, forceModels: boolean) => {
+    const id = e.provider.id;
+    const t = Date.now();
+    if (!e.detected || t - e.lastDetectAt >= detectMs) {
+      const d = await e.provider.detect();
+      e.detected = true;
+      e.lastDetectAt = t;
+      e.installPath = d.path;
+      if (d.installed && !e.installed) forceModels = true;
+      e.installed = d.installed;
+    }
+    if (!e.installed) {
+      e.state = "not_installed";
+      e.models = [];
+      e.instances = [];
+      e.externallyStarted = false;
+      e.error = null;
+      return;
+    }
+
+    const status = await e.provider.status();
+    const prev = e.state;
+    e.instances = status.running ? status.instances : [];
+    e.externallyStarted = status.running && status.externallyStarted;
+
+    if (e.pending?.kind === "start" || e.pending?.kind === "stop") {
+      // the Action owns the state until it finishes
+    } else if (status.running) {
+      e.state = "running";
+      e.error = null;
+      e.startError = null;
+      if (prev !== "running") forceModels = true;
+    } else if (status.crash) {
+      if (prev !== "error" || e.error !== status.crash.message) {
+        notice("error", id, `${e.provider.displayName} terminou com erro: ${status.crash.message}`);
+      }
+      e.state = "error";
+      e.error = status.crash.message;
+    } else if (e.startError) {
+      e.state = "error";
+      e.error = e.startError;
+    } else {
+      if (prev === "running") {
+        notice("warning", id, `${e.provider.displayName} parou inesperadamente.`);
+      }
+      e.state = "stopped";
+      e.error = null;
+    }
+
+    if (forceModels || e.lastModelsAt === 0 || t - e.lastModelsAt >= detectMs) {
+      await refreshModels(e, status.running);
+    }
+  };
+
+  /** Serialised per Runtime: concurrent callers share the in-flight refresh. */
+  const refresh = async (e: Entry, forceModels = false): Promise<void> => {
+    if (e.refreshing) {
+      await e.refreshing;
+      if (!forceModels) return;
+    }
+    e.refreshing = doRefresh(e, forceModels)
+      .catch((err) => {
+        // Provider bugs/unexpected failures never crash the Supervisor.
+        e.state = "error";
+        e.error = errorMessage(err);
+      })
+      .finally(() => {
+        e.refreshing = null;
+      });
+    await e.refreshing;
+    publish();
+  };
+
+  const schedule = (e: Entry) => {
+    if (disposed) return;
+    if (e.timer) clearTimeout(e.timer);
+    const delay = e.state === "running" ? runningMs : e.installed ? idleMs : detectMs;
+    e.timer = setTimeout(() => {
+      void refresh(e).then(() => schedule(e));
+    }, delay);
+  };
+
+  const entryFor = (runtimeId: string) => {
+    const e = entries.get(runtimeId);
+    if (!e) throw notFound(`Runtime desconhecido: ${runtimeId}`);
+    return e;
+  };
+
+  const actionLabel: Record<Action["kind"], string> = {
+    start: "ligar",
+    stop: "desligar",
+    load: "carregar",
+    unload: "descarregar",
+  };
+
+  return {
+    async start() {
+      if (opts.modelCache) cache = await opts.modelCache.load().catch(() => ({}));
+      await Promise.all([...entries.values()].map((e) => refresh(e)));
+      publish();
+      for (const e of entries.values()) schedule(e);
+    },
+
+    async dispose() {
+      disposed = true;
+      for (const e of entries.values()) if (e.timer) clearTimeout(e.timer);
+      await Promise.all([...entries.values()].flatMap((e) => (e.refreshing ? [e.refreshing] : [])));
+      listeners.clear();
+    },
+
+    getSnapshot,
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    async perform(action) {
+      const e = entryFor(action.runtimeId);
+      const name = e.provider.displayName;
+      if (e.pending) {
+        throw conflict(`${name} já está executando outra ação (${actionLabel[e.pending.kind]}).`);
+      }
+      if (!e.installed) throw notAllowed(`${name} não está instalado.`);
+
+      if (action.kind === "start" && e.state === "running") {
+        throw notAllowed(`${name} já está ligado.`);
+      }
+      if (action.kind === "stop" && e.state !== "running") {
+        throw notAllowed(`${name} não está ligado.`);
+      }
+      if (action.kind === "load" || action.kind === "unload") {
+        if (e.state !== "running") throw notAllowed(`${name} precisa estar ligado.`);
+        if (!e.models.some((m) => m.id === action.modelId)) {
+          throw notFound(`Modelo desconhecido em ${name}: ${action.modelId}`);
+        }
+      }
+
+      e.pending =
+        action.kind === "load" || action.kind === "unload"
+          ? { kind: action.kind, modelId: action.modelId }
+          : { kind: action.kind };
+      if (action.kind === "start") {
+        e.state = "starting";
+        e.startError = null;
+        e.error = null;
+      }
+      if (action.kind === "stop") e.state = "stopping";
+      publish();
+
+      let failure: string | null = null;
+      try {
+        switch (action.kind) {
+          case "start":
+            await e.provider.start();
+            break;
+          case "stop":
+            await e.provider.stop();
+            break;
+          case "load":
+            await e.provider.load(action.modelId);
+            break;
+          case "unload":
+            await e.provider.unload(action.modelId);
+            break;
+        }
+      } catch (err) {
+        failure = errorMessage(err);
+        if (action.kind === "start") e.startError = failure;
+      }
+
+      e.pending = null;
+      // Let the next status read decide the state (avoids flashing "stopped" after a failed stop).
+      if (action.kind === "stop" && !failure) e.state = "stopped";
+      if (action.kind === "start" && !failure) e.state = "running";
+      if (action.kind === "stop" && failure) e.state = "running";
+      await refresh(e, true);
+      schedule(e);
+
+      if (failure) {
+        const target = "modelId" in action ? ` ${action.modelId}` : "";
+        const message = `Falha ao ${actionLabel[action.kind]}${target} (${name}): ${failure}`;
+        notice("error", e.provider.id, message);
+        throw actionFailed(message);
+      }
+    },
+  };
+}

@@ -1,0 +1,138 @@
+import type {
+  Detection,
+  LoadedInstanceInfo,
+  ModelInfo,
+  ProviderStatus,
+  RuntimeProvider,
+} from "../provider.ts";
+
+export interface FakeProviderOptions {
+  id?: string;
+  displayName?: string;
+  installed?: boolean;
+  running?: boolean;
+  models?: ModelInfo[];
+}
+
+export const fakeModel = (id: string, overrides: Partial<ModelInfo> = {}): ModelInfo => ({
+  id,
+  sizeBytes: 1000,
+  family: "fake",
+  parameterSize: "1B",
+  quantization: "Q4_K_M",
+  kind: "chat",
+  ...overrides,
+});
+
+/**
+ * In-memory Runtime. Scriptable: make actions fail, hang, or the Runtime crash/stop on its own.
+ * `calls` records every Action received.
+ */
+export class FakeProvider implements RuntimeProvider {
+  readonly id: string;
+  readonly displayName: string;
+  installed: boolean;
+  running: boolean;
+  externallyStarted = false;
+  models: ModelInfo[];
+  /** Fields hidden while stopped, to mimic offline listings. */
+  offlineHides: (keyof ModelInfo)[] = [];
+  loaded = new Map<string, LoadedInstanceInfo>();
+  crash: ProviderStatus["crash"] = null;
+  calls: string[] = [];
+  failNext: Partial<Record<"start" | "stop" | "load" | "unload", string>> = {};
+  /** When set, the matching action waits until `release()` is called. */
+  private gates = new Map<string, () => void>();
+  private holds = new Set<string>();
+
+  constructor(opts: FakeProviderOptions = {}) {
+    this.id = opts.id ?? "fake";
+    this.displayName = opts.displayName ?? "Fake";
+    this.installed = opts.installed ?? true;
+    this.running = opts.running ?? false;
+    this.models = opts.models ?? [fakeModel("chat-1"), fakeModel("embed-1", { kind: "embedding" })];
+  }
+
+  hold(action: "start" | "stop" | "load" | "unload") {
+    this.holds.add(action);
+  }
+
+  release(action: "start" | "stop" | "load" | "unload") {
+    this.holds.delete(action);
+    this.gates.get(action)?.();
+    this.gates.delete(action);
+  }
+
+  /** The Runtime dies on its own (e.g. process crashed or killed outside the Daemon). */
+  die(crashMessage?: string) {
+    this.running = false;
+    this.loaded.clear();
+    this.crash = crashMessage ? { message: crashMessage } : null;
+  }
+
+  private async act(action: "start" | "stop" | "load" | "unload", label: string) {
+    this.calls.push(label);
+    if (this.holds.has(action)) {
+      await new Promise<void>((resolve) => this.gates.set(action, resolve));
+    }
+    const fail = this.failNext[action];
+    if (fail) {
+      delete this.failNext[action];
+      throw new Error(fail);
+    }
+  }
+
+  async detect(): Promise<Detection> {
+    return { installed: this.installed, path: this.installed ? `C:\\fake\\${this.id}.exe` : null };
+  }
+
+  async status(): Promise<ProviderStatus> {
+    return {
+      running: this.running,
+      externallyStarted: this.running && this.externallyStarted,
+      instances: this.running ? [...this.loaded.values()] : [],
+      crash: this.running ? null : this.crash,
+    };
+  }
+
+  async listModels(): Promise<ModelInfo[]> {
+    if (this.running) return this.models.map((m) => ({ ...m }));
+    return this.models.map((m) => {
+      const copy: ModelInfo = { ...m };
+      for (const k of this.offlineHides) {
+        if (k === "kind") copy.kind = "unknown";
+        else if (k !== "id") copy[k] = null;
+      }
+      return copy;
+    });
+  }
+
+  async start() {
+    await this.act("start", "start");
+    this.running = true;
+    this.externallyStarted = false;
+    this.crash = null;
+  }
+
+  async stop() {
+    await this.act("stop", "stop");
+    this.running = false;
+    this.loaded.clear();
+  }
+
+  async load(modelId: string) {
+    await this.act("load", `load:${modelId}`);
+    this.loaded.set(modelId, {
+      modelId,
+      totalBytes: 2000,
+      vramBytes: 1500,
+      ramBytes: 500,
+      expiresAt: null,
+    });
+  }
+
+  async unload(modelId: string) {
+    await this.act("unload", `unload:${modelId}`);
+    this.loaded.delete(modelId);
+  }
+}

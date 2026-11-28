@@ -1,0 +1,64 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Action, Notice, Snapshot } from "@llm-local/shared";
+import { createDaemonClient, DaemonError, type DaemonClient } from "../api/daemon-client.ts";
+
+const MAX_NOTICES = 20;
+
+export interface Dashboard {
+  snapshot: Snapshot | null;
+  connected: boolean;
+  /** Newest first. */
+  notices: Notice[];
+  perform: (action: Action) => Promise<void>;
+  dismissNotice: (id: string) => void;
+}
+
+let localSeq = 0;
+
+/** All UI state and behaviour. Components only render what this returns. */
+export function useDashboard(client?: DaemonClient): Dashboard {
+  const clientRef = useRef<DaemonClient>(client ?? createDaemonClient());
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [notices, setNotices] = useState<Notice[]>([]);
+
+  const pushNotice = useCallback((n: Notice) => {
+    setNotices((prev) => [n, ...prev.filter((p) => p.id !== n.id)].slice(0, MAX_NOTICES));
+  }, []);
+
+  useEffect(
+    () =>
+      clientRef.current.connect({
+        onSnapshot: setSnapshot,
+        onNotice: pushNotice,
+        onConnectionChange: setConnected,
+      }),
+    [pushNotice],
+  );
+
+  const perform = useCallback(
+    async (action: Action) => {
+      try {
+        await clientRef.current.perform(action);
+      } catch (err) {
+        // Failed Actions already arrive as notices from the Daemon; show the rest locally.
+        if (err instanceof DaemonError && err.code === "action_failed") return;
+        pushNotice({
+          id: `local-${++localSeq}`,
+          level: "warning",
+          runtimeId: action.runtimeId,
+          message: err instanceof Error ? err.message : String(err),
+          at: new Date().toISOString(),
+        });
+      }
+    },
+    [pushNotice],
+  );
+
+  const dismissNotice = useCallback(
+    (id: string) => setNotices((prev) => prev.filter((n) => n.id !== id)),
+    [],
+  );
+
+  return { snapshot, connected, notices, perform, dismissNotice };
+}

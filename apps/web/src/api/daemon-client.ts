@@ -1,0 +1,61 @@
+import { Action, ApiError, Notice, Snapshot, SSE_EVENTS } from "@llm-local/shared";
+
+export class DaemonError extends Error {
+  constructor(
+    readonly code: ApiError["error"] | "network",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface DaemonHandlers {
+  onSnapshot(s: Snapshot): void;
+  onNotice(n: Notice): void;
+  onConnectionChange(connected: boolean): void;
+}
+
+/** The UI's only way to reach the Daemon. Swap it for a fake in tests. */
+export interface DaemonClient {
+  /** Opens the live stream; reconnects on its own. Returns a disconnect function. */
+  connect(handlers: DaemonHandlers): () => void;
+  /** Resolves when the Action finished; throws DaemonError otherwise. */
+  perform(action: Action): Promise<void>;
+}
+
+export function createDaemonClient(baseUrl = ""): DaemonClient {
+  return {
+    connect(h) {
+      const es = new EventSource(`${baseUrl}/api/events`);
+      es.onopen = () => h.onConnectionChange(true);
+      es.onerror = () => h.onConnectionChange(false); // EventSource retries by itself
+      es.addEventListener(SSE_EVENTS.snapshot, (e) => {
+        const parsed = Snapshot.safeParse(JSON.parse((e as MessageEvent<string>).data) as unknown);
+        if (parsed.success) h.onSnapshot(parsed.data);
+      });
+      es.addEventListener(SSE_EVENTS.notice, (e) => {
+        const parsed = Notice.safeParse(JSON.parse((e as MessageEvent<string>).data) as unknown);
+        if (parsed.success) h.onNotice(parsed.data);
+      });
+      return () => es.close();
+    },
+
+    async perform(action) {
+      let res: Response;
+      try {
+        res = await fetch(`${baseUrl}/api/actions`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(Action.parse(action)),
+        });
+      } catch {
+        throw new DaemonError("network", "Sem conexão com o daemon.");
+      }
+      if (res.ok) return;
+      const body = ApiError.safeParse(await res.json().catch(() => null));
+      throw body.success
+        ? new DaemonError(body.data.error, body.data.message)
+        : new DaemonError("action_failed", `Erro ${res.status}`);
+    },
+  };
+}

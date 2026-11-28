@@ -1,0 +1,279 @@
+import { access, readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import type { ModelKind } from "@llm-local/shared";
+import type { CommandRunner } from "../command-runner.ts";
+import { answers, getJson, postJson, waitFor } from "../http.ts";
+import type {
+  Detection,
+  LoadedInstanceInfo,
+  ModelInfo,
+  ProviderStatus,
+  RuntimeProvider,
+} from "../provider.ts";
+
+export interface OllamaProviderOptions {
+  /** Default http://127.0.0.1:11434 */
+  baseUrl?: string;
+  /** Candidate paths of ollama.exe, first existing wins. `ollama app.exe` is expected beside it. */
+  exeCandidates: string[];
+  /** Usually ~/.ollama/models (or $OLLAMA_MODELS). */
+  modelsDir: string;
+  runner: CommandRunner;
+  timeouts?: Partial<{ probeMs: number; startMs: number; stopMs: number; loadMs: number }>;
+  pollIntervalMs?: number;
+}
+
+/** Image names killed when Ollama was started outside the Daemon (ADR-0003). */
+export const OLLAMA_TRAY_IMAGE = "ollama app.exe";
+export const OLLAMA_SERVER_IMAGE = "ollama.exe";
+
+interface TagsResponse {
+  models: {
+    name: string;
+    size: number;
+    details?: { family?: string; parameter_size?: string; quantization_level?: string };
+    capabilities?: string[];
+  }[];
+}
+
+interface PsResponse {
+  models: { name: string; size: number; size_vram?: number; expires_at?: string }[];
+}
+
+interface Manifest {
+  config?: { digest: string; size: number };
+  layers?: { size: number }[];
+}
+
+interface ConfigBlob {
+  model_family?: string;
+  model_type?: string;
+  file_type?: string;
+}
+
+/** keep_alive: -1 gives an expiry centuries away; treat it as "never". */
+const NEVER_AFTER_YEAR = 2200;
+
+const kindFromCapabilities = (caps: string[] | undefined): ModelKind => {
+  if (!caps) return "unknown";
+  if (caps.includes("embedding")) return "embedding";
+  if (caps.includes("completion")) return "chat";
+  return "unknown";
+};
+
+/** manifests/<host>/<namespace>/<name>/<tag> → the name Ollama shows. */
+export function manifestPathToModelId(parts: string[]): string | null {
+  if (parts.length !== 4) return null;
+  const [host, ns, name, tag] = parts;
+  if (host === "registry.ollama.ai") {
+    return ns === "library" ? `${name}:${tag}` : `${ns}/${name}:${tag}`;
+  }
+  return `${host}/${ns}/${name}:${tag}`;
+}
+
+export class OllamaProvider implements RuntimeProvider {
+  readonly id = "ollama";
+  readonly displayName = "Ollama";
+
+  private readonly base: string;
+  private readonly t: { probeMs: number; startMs: number; stopMs: number; loadMs: number };
+  private readonly pollMs: number;
+  private exePath: string | null = null;
+  /** The `ollama serve` this Daemon started, if any. */
+  private own: { pid: number | undefined; killedByUs: boolean } | null = null;
+  private crash: ProviderStatus["crash"] = null;
+
+  constructor(private readonly opts: OllamaProviderOptions) {
+    this.base = (opts.baseUrl ?? "http://127.0.0.1:11434").replace(/\/$/, "");
+    this.t = {
+      probeMs: 1500,
+      // Cold start does GPU discovery before opening the port: ~40 s observed on ROCm.
+      startMs: 90_000,
+      stopMs: 15_000,
+      loadMs: 180_000,
+      ...opts.timeouts,
+    };
+    this.pollMs = opts.pollIntervalMs ?? 250;
+  }
+
+  async detect(): Promise<Detection> {
+    for (const candidate of this.opts.exeCandidates) {
+      try {
+        await access(candidate);
+        this.exePath = candidate;
+        return { installed: true, path: candidate };
+      } catch {
+        // try next
+      }
+    }
+    this.exePath = null;
+    return { installed: false, path: null };
+  }
+
+  private isUp = () => answers(`${this.base}/api/version`, this.t.probeMs);
+
+  async status(): Promise<ProviderStatus> {
+    if (!(await this.isUp())) {
+      return { running: false, externallyStarted: false, instances: [], crash: this.crash };
+    }
+    this.crash = null;
+    let instances: LoadedInstanceInfo[] = [];
+    try {
+      const ps = await getJson<PsResponse>(`${this.base}/api/ps`, this.t.probeMs);
+      instances = ps.models.map((m) => {
+        const vram = m.size_vram ?? null;
+        const expires =
+          m.expires_at && new Date(m.expires_at).getFullYear() < NEVER_AFTER_YEAR
+            ? m.expires_at
+            : null;
+        return {
+          modelId: m.name,
+          totalBytes: m.size,
+          vramBytes: vram,
+          ramBytes: vram === null ? null : Math.max(0, m.size - vram),
+          expiresAt: expires,
+        };
+      });
+    } catch {
+      // API up but /api/ps failed: report running without instances
+    }
+    return { running: true, externallyStarted: this.own === null, instances, crash: null };
+  }
+
+  async listModels(): Promise<ModelInfo[]> {
+    if (await this.isUp()) {
+      try {
+        const tags = await getJson<TagsResponse>(`${this.base}/api/tags`, 5000);
+        return tags.models.map((m) => ({
+          id: m.name,
+          sizeBytes: m.size,
+          family: m.details?.family || null,
+          parameterSize: m.details?.parameter_size || null,
+          quantization: m.details?.quantization_level || null,
+          kind: kindFromCapabilities(m.capabilities),
+        }));
+      } catch {
+        // fall back to disk
+      }
+    }
+    return this.listFromDisk();
+  }
+
+  private async listFromDisk(): Promise<ModelInfo[]> {
+    const root = path.join(this.opts.modelsDir, "manifests");
+    let files: string[];
+    try {
+      files = (await readdir(root, { recursive: true, withFileTypes: true }))
+        .filter((d) => d.isFile())
+        .map((d) => path.join(d.parentPath, d.name));
+    } catch {
+      return [];
+    }
+    const models: ModelInfo[] = [];
+    for (const file of files) {
+      const id = manifestPathToModelId(path.relative(root, file).split(path.sep));
+      if (!id) continue;
+      try {
+        const manifest = JSON.parse(await readFile(file, "utf8")) as Manifest;
+        const size =
+          (manifest.layers ?? []).reduce((s, l) => s + l.size, 0) + (manifest.config?.size ?? 0);
+        let config: ConfigBlob = {};
+        if (manifest.config?.digest) {
+          const blob = path.join(
+            this.opts.modelsDir,
+            "blobs",
+            manifest.config.digest.replace(":", "-"),
+          );
+          config = JSON.parse(await readFile(blob, "utf8").catch(() => "{}")) as ConfigBlob;
+        }
+        models.push({
+          id,
+          sizeBytes: size,
+          family: config.model_family || null,
+          parameterSize: config.model_type || null,
+          quantization: config.file_type || null,
+          kind: "unknown",
+        });
+      } catch {
+        // unreadable manifest: skip it
+      }
+    }
+    return models.sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  async start(): Promise<void> {
+    const exe = this.exePath ?? (await this.detect()).path;
+    if (!exe) throw new Error("ollama.exe não encontrado.");
+    this.crash = null;
+    const child = this.opts.runner.spawn(exe, ["serve"]);
+    const own = { pid: child.pid, killedByUs: false };
+    this.own = own;
+
+    let exitedEarly: string | null = null;
+    void child.exited.then(({ code, stderrTail }) => {
+      if (this.own === own) this.own = null;
+      if (own.killedByUs) return;
+      const tail = stderrTail.trim().split(/\r?\n/).slice(-5).join("\n");
+      const message = `ollama serve saiu com código ${code}${tail ? `: ${tail}` : ""}`;
+      exitedEarly = message;
+      if (code !== 0) this.crash = { message };
+    });
+
+    const up = await waitFor(async () => exitedEarly !== null || (await this.isUp()), {
+      timeoutMs: this.t.startMs,
+      intervalMs: this.pollMs,
+    });
+    if (exitedEarly) throw new Error(exitedEarly);
+    if (!up) {
+      own.killedByUs = true;
+      if (child.pid) await this.opts.runner.killTree(child.pid);
+      throw new Error(`Ollama não respondeu em ${this.t.startMs / 1000}s.`);
+    }
+  }
+
+  async stop(): Promise<void> {
+    const down = () =>
+      waitFor(async () => !(await this.isUp()), {
+        timeoutMs: this.t.stopMs,
+        intervalMs: this.pollMs,
+      });
+
+    if (this.own?.pid) {
+      this.own.killedByUs = true;
+      await this.opts.runner.killTree(this.own.pid);
+      this.own = null;
+      if (await down()) return;
+    }
+    // Started externally (or something respawned it): the tray app restarts the server, so kill both.
+    await this.opts.runner.killImage(OLLAMA_TRAY_IMAGE);
+    await this.opts.runner.killImage(OLLAMA_SERVER_IMAGE);
+    if (!(await down())) throw new Error(`Ollama ainda responde após ${this.t.stopMs / 1000}s.`);
+  }
+
+  async load(modelId: string): Promise<void> {
+    await this.setKeepAlive(modelId, -1);
+  }
+
+  async unload(modelId: string): Promise<void> {
+    await this.setKeepAlive(modelId, 0);
+  }
+
+  /** keep_alive -1 = stay loaded until unloaded (ADR-0003); 0 = unload now. */
+  private async setKeepAlive(modelId: string, keepAlive: number) {
+    const models = await this.listModels();
+    const kind = models.find((m) => m.id === modelId)?.kind;
+    if (kind === "embedding") {
+      await postJson(
+        `${this.base}/api/embed`,
+        { model: modelId, input: [], keep_alive: keepAlive },
+        this.t.loadMs,
+      );
+    } else {
+      await postJson(
+        `${this.base}/api/generate`,
+        { model: modelId, keep_alive: keepAlive },
+        this.t.loadMs,
+      );
+    }
+  }
+}

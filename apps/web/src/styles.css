@@ -1,0 +1,126 @@
+/* Placeholder styling: replace with the real design. */
+:root {
+  font-family: system-ui, sans-serif;
+  color-scheme: light dark;
+}
+body {
+  margin: 0;
+}
+.dashboard {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+.dashboard__header {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.dashboard__header h1 {
+  margin: 0 auto 0 0;
+  font-size: 1.4rem;
+}
+.conn--on {
+  color: #2e7d32;
+}
+.conn--off {
+  color: #c62828;
+}
+.sysmem,
+.hint {
+  opacity: 0.7;
+  font-size: 0.9rem;
+}
+.runtimes {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.runtime {
+  border: 1px solid #8884;
+  border-radius: 8px;
+  padding: 1rem;
+}
+.runtime--not_installed {
+  opacity: 0.55;
+}
+.runtime__header {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+.runtime__header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.runtime__error {
+  color: #c62828;
+  white-space: pre-wrap;
+  font-size: 0.85rem;
+}
+.spacer {
+  flex: 1;
+}
+.badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 99px;
+  font-size: 0.8rem;
+  background: #8883;
+}
+.badge--running {
+  background: #2e7d3233;
+}
+.badge--error {
+  background: #c6282833;
+}
+.badge--starting,
+.badge--stopping {
+  background: #f9a82533;
+}
+.models {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+}
+.models th,
+.models td {
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid #8882;
+}
+.model--loaded {
+  background: #2e7d3214;
+}
+.model__id {
+  font-family: ui-monospace, monospace;
+}
+.notices {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.notice {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+}
+.notice--error {
+  background: #c6282826;
+}
+.notice--warning {
+  background: #f9a82526;
+}
+.notice--info {
+  background: #1565c026;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}

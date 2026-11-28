@@ -1,0 +1,136 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import type { AddressInfo } from "node:net";
+import { get as httpGet, type IncomingMessage } from "node:http";
+import { Readable } from "node:stream";
+import { createSupervisor, type RuntimeSupervisor } from "@llm-local/core";
+import { FakeProvider } from "@llm-local/core/testing";
+import { buildServer } from "../src/server.ts";
+
+const PORT = 4317;
+const HOST = { host: `127.0.0.1:${PORT}` };
+const json = { ...HOST, "content-type": "application/json" };
+
+describe("daemon HTTP API", () => {
+  let provider: FakeProvider;
+  let supervisor: RuntimeSupervisor;
+  let app: FastifyInstance;
+
+  beforeEach(async () => {
+    provider = new FakeProvider({ id: "ollama", displayName: "Ollama" });
+    supervisor = createSupervisor({
+      providers: [provider],
+      systemMemory: () => ({ totalRamBytes: 1, freeRamBytes: 1 }),
+    });
+    await supervisor.start();
+    app = await buildServer({ supervisor, port: PORT, sseHeartbeatMs: 50 });
+  });
+  afterEach(async () => {
+    await app.close();
+    await supervisor.dispose();
+  });
+
+  it("health identifies the app", async () => {
+    const res = await app.inject({ url: "/api/health", headers: HOST });
+    expect(res.json()).toEqual({ app: "llm-local", version: "0.0.0" });
+  });
+
+  it("serves the snapshot", async () => {
+    const res = await app.inject({ url: "/api/snapshot", headers: HOST });
+    expect(res.json().runtimes[0]).toMatchObject({ id: "ollama", state: "stopped" });
+  });
+
+  it("rejects foreign Host headers (DNS rebinding)", async () => {
+    const res = await app.inject({ url: "/api/snapshot", headers: { host: "evil.example:4317" } });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("rejects non-JSON POSTs (cross-site simple requests)", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/actions",
+      headers: { ...HOST, "content-type": "text/plain" },
+      payload: JSON.stringify({ kind: "stop", runtimeId: "ollama" }),
+    });
+    expect(res.statusCode).toBe(415);
+    expect(provider.calls).toEqual([]);
+  });
+
+  it("performs an action and maps Supervisor errors to HTTP codes", async () => {
+    const post = (payload: unknown) =>
+      app.inject({
+        method: "POST",
+        url: "/api/actions",
+        headers: json,
+        payload: JSON.stringify(payload),
+      });
+
+    expect((await post({ kind: "start", runtimeId: "ollama" })).statusCode).toBe(200);
+    expect(provider.calls).toEqual(["start"]);
+    expect((await post({ kind: "start", runtimeId: "ollama" })).statusCode).toBe(422);
+    expect((await post({ kind: "start", runtimeId: "nope" })).statusCode).toBe(404);
+    expect((await post({ kind: "explode", runtimeId: "ollama" })).statusCode).toBe(400);
+
+    provider.failNext.load = "no memory";
+    const failed = await post({ kind: "load", runtimeId: "ollama", modelId: "chat-1" });
+    expect(failed.statusCode).toBe(502);
+    expect(failed.json()).toMatchObject({ error: "action_failed" });
+
+    provider.hold("unload");
+    const pending = post({ kind: "unload", runtimeId: "ollama", modelId: "chat-1" });
+    await new Promise((r) => setTimeout(r, 10));
+    const conflict = await post({ kind: "stop", runtimeId: "ollama" });
+    expect(conflict.statusCode).toBe(409);
+    provider.release("unload");
+    expect((await pending).statusCode).toBe(200);
+  });
+
+  it("streams the current snapshot first, then changes and notices over SSE", async () => {
+    await app.listen({ host: "127.0.0.1", port: 0 });
+    const { port } = app.server.address() as AddressInfo;
+    // The Host guard is bound to PORT; talk to the real port with the expected Host header.
+    // (fetch can't set Host; node:http can)
+    const res = await new Promise<IncomingMessage>((resolve, reject) =>
+      httpGet({ host: "127.0.0.1", port, path: "/api/events", headers: HOST }, resolve).on(
+        "error",
+        reject,
+      ),
+    );
+    expect(res.headers["content-type"]).toBe("text/event-stream");
+    const reader = (Readable.toWeb(res) as unknown as ReadableStream<BufferSource>)
+      .pipeThrough(new TextDecoderStream())
+      .getReader();
+
+    let buffer = "";
+    const events: { event: string; data: any }[] = [];
+    const readUntil = async (n: number) => {
+      while (events.length < n) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        let idx;
+        while ((idx = buffer.indexOf("\n\n")) >= 0) {
+          const block = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          const event = /^event: (.*)$/m.exec(block)?.[1];
+          const data = /^data: (.*)$/m.exec(block)?.[1];
+          if (event && data) events.push({ event, data: JSON.parse(data) });
+        }
+      }
+    };
+
+    await readUntil(1);
+    expect(events[0]!.event).toBe("snapshot");
+    expect(events[0]!.data.runtimes[0].state).toBe("stopped");
+
+    provider.failNext.start = "boom";
+    await supervisor.perform({ kind: "start", runtimeId: "ollama" }).catch(() => {});
+    await readUntil(4);
+    expect(events.map((e) => e.event)).toEqual(["snapshot", "snapshot", "snapshot", "notice"]);
+    expect(events[1]!.data.runtimes[0].state).toBe("starting");
+    expect(events[2]!.data.runtimes[0]).toMatchObject({ state: "error", error: "boom" });
+    expect(events[3]!.data).toMatchObject({ level: "error", runtimeId: "ollama" });
+    await reader.cancel();
+    res.destroy();
+  });
+});

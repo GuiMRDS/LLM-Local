@@ -1,0 +1,73 @@
+import type { Model, ModelKind, RuntimeState, RuntimeView } from "@llm-local/shared";
+
+/** Pure presentation rules, shared by any visual design. */
+
+export const stateLabel: Record<RuntimeState, string> = {
+  not_installed: "Não instalado",
+  stopped: "Desligado",
+  starting: "Ligando…",
+  running: "Ligado",
+  stopping: "Desligando…",
+  error: "Erro",
+};
+
+export const kindLabel: Record<ModelKind, string> = {
+  chat: "Chat",
+  embedding: "Embedding",
+  unknown: "—",
+};
+
+export interface RuntimeControls {
+  canStart: boolean;
+  canStop: boolean;
+  busy: boolean;
+}
+
+export function runtimeControls(r: RuntimeView): RuntimeControls {
+  const busy = r.pendingAction !== null;
+  return {
+    busy,
+    canStart: !busy && (r.state === "stopped" || r.state === "error"),
+    canStop: !busy && r.state === "running",
+  };
+}
+
+export interface ModelControls {
+  loaded: boolean;
+  canLoad: boolean;
+  canUnload: boolean;
+  /** "loading" / "unloading" while an Action on this Model is pending. */
+  pending: "loading" | "unloading" | null;
+}
+
+export function modelControls(r: RuntimeView, m: Model): ModelControls {
+  const running = r.state === "running" && r.pendingAction === null;
+  const p = r.pendingAction?.modelId === m.id ? r.pendingAction.kind : null;
+  return {
+    loaded: m.loaded !== null,
+    canLoad: running && m.loaded === null,
+    canUnload: running && m.loaded !== null,
+    pending: p === "load" ? "loading" : p === "unload" ? "unloading" : null,
+  };
+}
+
+export function formatBytes(bytes: number | null): string {
+  if (bytes === null) return "—";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let v = bytes;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+export function memoryLabel(m: Model): string | null {
+  const l = m.loaded;
+  if (!l) return null;
+  if (l.vramBytes !== null && l.ramBytes !== null) {
+    return `${formatBytes(l.vramBytes)} VRAM · ${formatBytes(l.ramBytes)} RAM`;
+  }
+  return l.totalBytes !== null ? formatBytes(l.totalBytes) : "memória não informada";
+}

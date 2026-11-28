@@ -1,0 +1,45 @@
+{
+  "name": "llm-local",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:daemon": "npm run dev -w @llm-local/daemon",
+    "dev:web": "npm run dev -w @llm-local/web",
+    "build": "npm run build -w @llm-local/web && npm run build -w @llm-local/daemon",
+    "start": "npm run build && node apps/daemon/dist/daemon.mjs",
+    "desktop": "npm run build && npm start -w @llm-local/desktop",
+    "test": "vitest run",
+    "test:integration": "cross-env INTEGRATION=1 vitest run --project integration",
+    "typecheck": "tsc --noEmit",
+    "prepare": "husky",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "cross-env": "^10.1.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-n": "^18.6.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.14.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "prettier": "3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@llm-local/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/daemon.mjs --packages=bundle --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\""
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@llm-local/core": "*",
+    "@llm-local/shared": "*",
+    "fastify": "^5.12.8"
+  }
+}

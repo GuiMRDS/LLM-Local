@@ -1,0 +1,102 @@
+import { existsSync } from "node:fs";
+import Fastify, { type FastifyInstance } from "fastify";
+import fastifyStatic from "@fastify/static";
+import { SupervisorError, type RuntimeSupervisor } from "@llm-local/core";
+import { Action, APP_ID, SSE_EVENTS, type ApiError } from "@llm-local/shared";
+
+export interface ServerOptions {
+  supervisor: RuntimeSupervisor;
+  /** Built web UI (apps/web/dist). Skipped if missing. */
+  webDir?: string;
+  /** Host headers accepted (DNS-rebinding guard). Default: localhost/127.0.0.1 on `port`. */
+  port: number;
+  version?: string;
+  sseHeartbeatMs?: number;
+}
+
+const STATUS: Record<ApiError["error"], number> = {
+  bad_request: 400,
+  not_found: 404,
+  conflict: 409,
+  not_allowed: 422,
+  action_failed: 502,
+};
+
+export async function buildServer(opts: ServerOptions): Promise<FastifyInstance> {
+  const { supervisor } = opts;
+  const app = Fastify({ logger: false });
+  const allowedHosts = new Set([
+    `127.0.0.1:${opts.port}`,
+    `localhost:${opts.port}`,
+    `[::1]:${opts.port}`,
+  ]);
+
+  // Only this machine's own pages may talk to the Daemon: reject foreign Host headers
+  // (DNS rebinding) and non-JSON POSTs (cross-site "simple" requests skip CORS preflight).
+  app.addHook("onRequest", async (req, reply) => {
+    if (!allowedHosts.has(req.headers.host ?? "")) {
+      return reply.code(403).send({ error: "bad_request", message: "Host não permitido." });
+    }
+    if (req.method === "POST" && !req.headers["content-type"]?.startsWith("application/json")) {
+      return reply
+        .code(415)
+        .send({ error: "bad_request", message: "Content-Type deve ser application/json." });
+    }
+  });
+
+  app.get("/api/health", () => ({ app: APP_ID, version: opts.version ?? "0.0.0" }));
+
+  app.get("/api/snapshot", () => supervisor.getSnapshot());
+
+  app.get("/api/events", (req, reply) => {
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+    const send = (event: string, data: unknown) =>
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    send(SSE_EVENTS.snapshot, supervisor.getSnapshot());
+    const unsubscribe = supervisor.subscribe((e) =>
+      e.type === "snapshot"
+        ? send(SSE_EVENTS.snapshot, e.snapshot)
+        : send(SSE_EVENTS.notice, e.notice),
+    );
+    const ping = setInterval(() => res.write(": ping\n\n"), opts.sseHeartbeatMs ?? 15_000);
+    req.raw.on("close", () => {
+      unsubscribe();
+      clearInterval(ping);
+    });
+  });
+
+  app.post("/api/actions", async (req, reply) => {
+    const parsed = Action.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: "bad_request",
+        message: parsed.error.issues[0]?.message ?? "Ação inválida.",
+      });
+    }
+    try {
+      await supervisor.perform(parsed.data);
+      return { ok: true };
+    } catch (err) {
+      if (err instanceof SupervisorError) {
+        return reply.code(STATUS[err.code]).send({ error: err.code, message: err.message });
+      }
+      throw err;
+    }
+  });
+
+  if (opts.webDir && existsSync(opts.webDir)) {
+    await app.register(fastifyStatic, { root: opts.webDir });
+  } else {
+    app.get("/", (_req, reply) =>
+      reply.type("text/html").send("<p>UI não compilada. Rode <code>npm run build</code>.</p>"),
+    );
+  }
+
+  return app;
+}
