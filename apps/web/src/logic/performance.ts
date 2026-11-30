@@ -41,6 +41,10 @@ export interface PerfResource {
   bar: { label: string; parts: PerfBarPart[] } | null;
   stats: { label: string; value: string }[];
   specs: [string, string][];
+  /** 0..100 fill of the resource's ring in the list (null = no reading). */
+  level: number | null;
+  /** The big number next to the title, and what it means. */
+  readout: { value: string; caption: string };
 }
 
 /** Graphs span the last 60 s, like Task Manager. */
@@ -127,6 +131,8 @@ export function perfResources(metrics: Metrics[], runtimes: RuntimeView[]): Perf
     name: "CPU",
     device: m.cpu.name ?? `${m.cpu.cores} processadores lógicos`,
     summary: `${pct(m.cpu.percent)}  ${m.cpu.speedGhz === null ? "" : ghz(m.cpu.speedGhz)}`.trim(),
+    level: m.cpu.percent,
+    readout: { value: pct(m.cpu.percent), caption: `utilização · ${ghz(m.cpu.speedGhz)}` },
     graph: percentGraph("% de utilização", [line(ms, "CPU", (x) => x.cpu.percent)]),
     extra: null,
     bar: null,
@@ -154,6 +160,11 @@ export function perfResources(metrics: Metrics[], runtimes: RuntimeView[]): Perf
     name: "Memória",
     device: `${formatBytes(total)} instalada`,
     summary: `${formatBytes(used)}/${formatBytes(total)} (${pct((used / total) * 100)})`,
+    level: (used / total) * 100,
+    readout: {
+      value: pct((used / total) * 100),
+      caption: `${formatBytes(used)} de ${formatBytes(total)} em uso`,
+    },
     graph: {
       title: "Uso de memória",
       maxLabel: formatBytes(total),
@@ -194,6 +205,8 @@ export function perfResources(metrics: Metrics[], runtimes: RuntimeView[]): Perf
       name: "Disco",
       device: "Todos os discos",
       summary: pct(m.disk.percent),
+      level: m.disk.percent,
+      readout: { value: pct(m.disk.percent), caption: "tempo ativo" },
       graph: percentGraph("Tempo ativo", [line(ms, "Tempo ativo", (x) => x.disk.percent)]),
       extra: rateGraph(
         "Taxa de transferência do disco",
@@ -220,6 +233,11 @@ export function perfResources(metrics: Metrics[], runtimes: RuntimeView[]): Perf
       name: "Rede",
       device: "Todas as interfaces",
       summary: `E: ${formatRate(m.network.sendBytesPerSec)}  R: ${formatRate(m.network.receiveBytesPerSec)}`,
+      level: null,
+      readout: {
+        value: formatRate(m.network.receiveBytesPerSec),
+        caption: `recebendo · enviando ${formatRate(m.network.sendBytesPerSec)}`,
+      },
       graph: rateGraph(
         "Taxa de transferência",
         [
@@ -236,6 +254,9 @@ export function perfResources(metrics: Metrics[], runtimes: RuntimeView[]): Perf
       ],
       specs: [],
     });
+    // Ring: receive rate against the graph's current scale.
+    const net = out[out.length - 1]!;
+    net.level = ((m.network.receiveBytesPerSec ?? 0) / net.graph.max) * 100;
   }
 
   const vramTotal = m.gpu.vramTotalBytes;
@@ -246,6 +267,11 @@ export function perfResources(metrics: Metrics[], runtimes: RuntimeView[]): Perf
       name: "GPU 0",
       device: m.gpu.name ?? "GPU",
       summary: `${pct(m.gpu.percent)}  ${m.gpu.name ?? ""}`.trim(),
+      level: m.gpu.percent,
+      readout: {
+        value: pct(m.gpu.percent),
+        caption: `utilização · VRAM ${formatBytes(m.gpu.vramUsedBytes)} de ${formatBytes(vramTotal)}`,
+      },
       graph: percentGraph("Utilização", [line(ms, "GPU", (x) => x.gpu.percent)]),
       extra:
         vramTotal === null
@@ -281,6 +307,16 @@ export function perfResources(metrics: Metrics[], runtimes: RuntimeView[]): Perf
       group: "agent",
       name: r.displayName,
       device: stateLabel[r.state],
+      level: live ? (u?.gpuPercent ?? u?.cpuPercent ?? 0) : null,
+      readout: live
+        ? {
+            value: pct(u?.gpuPercent ?? null),
+            caption: `GPU · CPU ${(u?.cpuPercent ?? 0).toFixed(1)}% · VRAM ${formatBytes(u?.vramBytes ?? 0)}`,
+          }
+        : {
+            value: "—",
+            caption: inMemory.length ? "modelo na memória, processo não visto" : "sem processos",
+          },
       summary: live
         ? `${(u?.cpuPercent ?? 0).toFixed(1)}%  ${formatBytes((u?.memoryBytes ?? 0) + (u?.vramBytes ?? 0))}`
         : "sem processos",

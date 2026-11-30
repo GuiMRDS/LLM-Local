@@ -67,7 +67,7 @@ export function DashboardView({
   const running = snapshot?.runtimes.filter((r) => r.state === "running").length ?? 0;
 
   return (
-    <div className="wrap">
+    <div className={`wrap view-${tab}`}>
       <GaugeDefs />
       <header className="top">
         <div className="brand">
@@ -113,104 +113,97 @@ export function DashboardView({
         )}
       </header>
 
-      {tab !== "control" ? (
-        <div className="section-head perf-title">
-          <div>
-            <span className="label">
-              {tab === "usage" ? "Computador e agente local · ao vivo" : "Salvo pelo daemon"}
-            </span>
-            <h2>{tab === "usage" ? "Desempenho" : "Histórico"}</h2>
-          </div>
-        </div>
-      ) : (
-        <section className="hero">
-          <div>
-            <span className="label">Painel de runtimes</span>
-            <RevealTitle lines={["Seus modelos,", "sob controle."]} />
-          </div>
-          {snapshot && (
-            <div className="stats">
-              <div className="stat">
-                <b>{running}</b>
-                <span>ligados</span>
+      <main className="view">
+        {tab === "usage" ? (
+          <PerformanceView snapshot={snapshot} metrics={metrics} />
+        ) : tab === "history" ? (
+          <HistoryView events={events} snapshot={snapshot} onClear={onClearHistory} />
+        ) : !snapshot ? (
+          <p className="empty">Conectando ao daemon…</p>
+        ) : (
+          <>
+            <section className="hero">
+              <div>
+                <span className="label">Painel de runtimes</span>
+                <RevealTitle lines={["Seus modelos,", "sob controle."]} />
               </div>
-              <div className="stat">
-                <b>{models.length}</b>
-                <span>modelos</span>
+              <div className="stats">
+                <div className="stat">
+                  <b>{running}</b>
+                  <span>ligados</span>
+                </div>
+                <div className="stat">
+                  <b>{models.length}</b>
+                  <span>modelos</span>
+                </div>
+                <div className="stat">
+                  <b>{models.filter(({ m }) => m.loaded).length}</b>
+                  <span>na memória</span>
+                </div>
               </div>
-              <div className="stat">
-                <b>{models.filter(({ m }) => m.loaded).length}</b>
-                <span>na memória</span>
-              </div>
-            </div>
-          )}
-        </section>
-      )}
+            </section>
 
-      {tab === "usage" ? (
-        <PerformanceView snapshot={snapshot} metrics={metrics} />
-      ) : tab === "history" ? (
-        <HistoryView events={events} snapshot={snapshot} onClear={onClearHistory} />
-      ) : !snapshot ? (
-        <p className="empty">Conectando ao daemon…</p>
-      ) : (
-        <>
-          <section className="cores">
-            {snapshot.runtimes.map((r, i) => (
-              <RuntimeCard
-                key={r.id}
-                runtime={r}
-                totalRamBytes={total}
-                index={i}
-                onAction={onAction}
-              />
-            ))}
-          </section>
-
-          <div className="section-head">
-            <div>
-              <span className="label">Biblioteca local</span>
-              <h2>Modelos</h2>
-            </div>
-            <div className="chips">
-              {FILTERS.map(([f, label]) => (
-                <button
-                  key={f}
-                  className={`chip ${filter === f ? "on" : ""}`}
-                  onClick={() => setFilter(f)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <section className="table">
-            <div className="thead label">
-              <span>Modelo</span>
-              <span>Tipo</span>
-              <span>Família</span>
-              <span>Parâm.</span>
-              <span>Quant.</span>
-              <span>Tamanho</span>
-              <span>Memória</span>
-              <span />
-            </div>
-            {visible.length === 0 ? (
-              <div className="empty">Nenhum modelo neste filtro.</div>
-            ) : (
-              visible.map(({ r, m }, i) => (
-                <ModelRow
-                  key={`${r.id}/${m.id}`}
+            <section className="cores">
+              {snapshot.runtimes.map((r, i) => (
+                <RuntimeCard
+                  key={r.id}
                   runtime={r}
-                  model={m}
+                  totalRamBytes={total}
                   index={i}
                   onAction={onAction}
                 />
-              ))
-            )}
-          </section>
-        </>
-      )}
+              ))}
+            </section>
+
+            <section className="models">
+              <div className="section-head">
+                <div>
+                  <span className="label">Biblioteca local</span>
+                  <h2>Modelos</h2>
+                </div>
+                <div className="chips">
+                  {FILTERS.map(([f, label]) => (
+                    <button
+                      key={f}
+                      className={`chip ${filter === f ? "on" : ""}`}
+                      onClick={() => setFilter(f)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="table">
+                <div className="thead label">
+                  <span>Modelo</span>
+                  <span>Tipo</span>
+                  <span>Família</span>
+                  <span>Parâm.</span>
+                  <span>Quant.</span>
+                  <span>Tamanho</span>
+                  <span>Memória</span>
+                  <span />
+                </div>
+                <div className="tbody">
+                  {visible.length === 0 ? (
+                    <div className="empty">Nenhum modelo neste filtro.</div>
+                  ) : (
+                    visible.map(({ r, m }, i) => (
+                      <ModelRow
+                        key={`${r.id}/${m.id}`}
+                        runtime={r}
+                        model={m}
+                        index={i}
+                        onAction={onAction}
+                      />
+                    ))
+                  )}
+                </div>
+              </div>
+            </section>
+          </>
+        )}
+      </main>
       <NoticeList notices={notices} onDismiss={onDismissNotice} />
     </div>
   );
