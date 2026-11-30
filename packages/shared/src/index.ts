@@ -100,4 +100,29 @@ export const APP_ID = "llm-local" as const;
 export const DEFAULT_PORT = 4317;
 
 /** SSE event names sent on /api/events. */
-export const SSE_EVENTS = { snapshot: "snapshot", notice: "notice" } as const;
+export const SSE_EVENTS = { snapshot: "snapshot", notice: "notice", metrics: "metrics" } as const;
+
+/** Real-time usage of one Runtime's processes (the local "agent"). */
+export const RuntimeUsage = z.object({
+  runtimeId: z.string(),
+  processes: z.number(),
+  /** 0..100 share of the whole CPU (all cores). */
+  cpuPercent: z.number(),
+  memoryBytes: z.number(),
+});
+export type RuntimeUsage = z.infer<typeof RuntimeUsage>;
+
+/** One real-time sample of the machine. Fields are null when the OS doesn't expose them. */
+export const Metrics = z.object({
+  at: z.string(),
+  cpu: z.object({ percent: z.number().nullable(), cores: z.number() }),
+  ram: z.object({ totalBytes: z.number(), usedBytes: z.number() }),
+  gpu: z.object({
+    name: z.string().nullable(),
+    percent: z.number().nullable(),
+    vramTotalBytes: z.number().nullable(),
+    vramUsedBytes: z.number().nullable(),
+  }),
+  runtimes: z.array(RuntimeUsage),
+});
+export type Metrics = z.infer<typeof Metrics>;

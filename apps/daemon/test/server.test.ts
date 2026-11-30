@@ -134,3 +134,34 @@ describe("daemon HTTP API", () => {
     res.destroy();
   });
 });
+
+describe("metrics endpoint", () => {
+  it("serves the latest sample, or null before the first one", async () => {
+    const provider = new FakeProvider({ id: "ollama", displayName: "Ollama" });
+    const supervisor = createSupervisor({
+      providers: [provider],
+      systemMemory: () => ({ totalRamBytes: 1, freeRamBytes: 1 }),
+    });
+    let latest: unknown = null;
+    const metrics = {
+      start() {},
+      stop() {},
+      latest: () => latest,
+      subscribe: () => () => {},
+    } as never;
+    const app = await buildServer({ supervisor, metrics, port: PORT });
+    expect((await app.inject({ url: "/api/metrics", headers: HOST })).json()).toBeNull();
+    latest = {
+      at: "x",
+      cpu: { percent: 5, cores: 12 },
+      ram: { totalBytes: 2, usedBytes: 1 },
+      gpu: { name: null, percent: null, vramTotalBytes: null, vramUsedBytes: null },
+      runtimes: [],
+    };
+    expect((await app.inject({ url: "/api/metrics", headers: HOST })).json()).toMatchObject({
+      cpu: { percent: 5 },
+    });
+    await app.close();
+    await supervisor.dispose();
+  });
+});

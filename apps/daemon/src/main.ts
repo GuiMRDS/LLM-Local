@@ -4,6 +4,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createFileModelCache,
+  createMetricsMonitor,
+  createNodeMetricsSource,
+  createWindowsMetricsSource,
   createNodeCommandRunner,
   createSupervisor,
   LmStudioProvider,
@@ -40,6 +43,12 @@ const runner = createNodeCommandRunner([
   ...lmsExes,
 ]);
 
+// Windows gets GPU/VRAM and per-process numbers; elsewhere only CPU and RAM.
+const metrics = createMetricsMonitor({
+  source: process.platform === "win32" ? createWindowsMetricsSource() : createNodeMetricsSource(),
+  runtimeIds: ["ollama", "lmstudio"],
+});
+
 const supervisor = createSupervisor({
   providers: [
     new OllamaProvider({
@@ -73,7 +82,7 @@ async function alreadyRunning(): Promise<boolean> {
 }
 
 async function main() {
-  const app = await buildServer({ supervisor, webDir, port, version: VERSION });
+  const app = await buildServer({ supervisor, metrics, webDir, port, version: VERSION });
   try {
     await app.listen({ host: HOST, port });
   } catch (err) {
@@ -90,11 +99,13 @@ async function main() {
     throw err;
   }
   await supervisor.start();
+  metrics.start();
   console.log(`llm-local ouvindo em http://${HOST}:${port}`);
   if (!existsSync(webDir)) console.log(`(UI não encontrada em ${webDir}; rode npm run build)`);
 
   const shutdown = async () => {
     // Runtimes keep running: the Daemon going away is not "stop".
+    metrics.stop();
     await supervisor.dispose();
     await app.close();
     process.exit(0);

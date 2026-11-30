@@ -1,11 +1,13 @@
 import { existsSync } from "node:fs";
 import Fastify, { type FastifyInstance } from "fastify";
 import fastifyStatic from "@fastify/static";
-import { SupervisorError, type RuntimeSupervisor } from "@llm-local/core";
+import { SupervisorError, type MetricsMonitor, type RuntimeSupervisor } from "@llm-local/core";
 import { Action, APP_ID, SSE_EVENTS, type ApiError } from "@llm-local/shared";
 
 export interface ServerOptions {
   supervisor: RuntimeSupervisor;
+  /** Real-time machine + runtime process metrics (optional). */
+  metrics?: MetricsMonitor;
   /** Built web UI (apps/web/dist). Skipped if missing. */
   webDir?: string;
   /** Host headers accepted (DNS-rebinding guard). Default: localhost/127.0.0.1 on `port`. */
@@ -48,6 +50,8 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
 
   app.get("/api/snapshot", () => supervisor.getSnapshot());
 
+  app.get("/api/metrics", () => opts.metrics?.latest() ?? null);
+
   app.get("/api/events", (req, reply) => {
     reply.hijack();
     const res = reply.raw;
@@ -64,9 +68,13 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
         ? send(SSE_EVENTS.snapshot, e.snapshot)
         : send(SSE_EVENTS.notice, e.notice),
     );
+    const latest = opts.metrics?.latest();
+    if (latest) send(SSE_EVENTS.metrics, latest);
+    const unsubscribeMetrics = opts.metrics?.subscribe((m) => send(SSE_EVENTS.metrics, m));
     const ping = setInterval(() => res.write(": ping\n\n"), opts.sseHeartbeatMs ?? 15_000);
     req.raw.on("close", () => {
       unsubscribe();
+      unsubscribeMetrics?.();
       clearInterval(ping);
     });
   });
