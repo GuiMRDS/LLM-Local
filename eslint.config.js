@@ -69,6 +69,24 @@ export default defineConfig(
     languageOptions: { globals: globals.browser },
   },
 
+  // Design prototypes: plain browser scripts sharing helpers through window.
+  {
+    files: ["design/**/*.js"],
+    languageOptions: {
+      sourceType: "script",
+      globals: {
+        ...globals.browser,
+        icon: "readonly",
+        ICONS: "readonly",
+        createMockDaemon: "readonly",
+        snapshotEvents: "readonly",
+        loadedBytes: "readonly",
+        fmtBytes: "readonly",
+        STATE_LABEL: "readonly",
+      },
+    },
+  },
+
   // Tests: test doubles legitimately use loose types.
   {
     files: ["**/test/**/*.{ts,tsx}", "packages/core/src/testing/**/*.ts"],
