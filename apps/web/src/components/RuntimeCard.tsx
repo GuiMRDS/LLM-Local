@@ -1,68 +1,88 @@
 import type { Action, RuntimeView } from "@llm-local/shared";
-import { runtimeControls, stateLabel } from "../logic/present.ts";
-import { ModelRow } from "./ModelRow.tsx";
+import {
+  formatBytes,
+  gaugeFraction,
+  loadedBytes,
+  runtimeControls,
+  stateLabel,
+} from "../logic/present.ts";
+import { Gauge } from "./Gauge.tsx";
+import { Icon } from "./Icon.tsx";
 
 export interface RuntimeCardProps {
   runtime: RuntimeView;
+  totalRamBytes: number;
+  index: number;
   onAction: (action: Action) => void;
 }
 
-export function RuntimeCard({ runtime: r, onAction }: RuntimeCardProps) {
+/** A Runtime as a Reator core: ring, halo and edge beams light up while it runs. */
+export function RuntimeCard({ runtime: r, totalRamBytes, index, onAction }: RuntimeCardProps) {
   const c = runtimeControls(r);
+  const used = loadedBytes(r);
+  const inMemory = r.models.filter((m) => m.loaded).length;
   return (
-    <section className={`runtime runtime--${r.state}`} aria-label={r.displayName}>
-      <header className="runtime__header">
-        <h2>{r.displayName}</h2>
-        <span className={`badge badge--${r.state}`} data-testid={`state-${r.id}`}>
+    <article
+      className="core enter"
+      data-s={r.state}
+      style={{ animationDelay: `${200 + index * 120}ms` }}
+      aria-label={r.displayName}
+    >
+      <span className="beam h" />
+      <span className="beam v" />
+      <div className="core-head">
+        <div>
+          <div className="core-name">{r.displayName}</div>
+          <div className="core-path">{r.installPath ?? "não encontrado nesta máquina"}</div>
+        </div>
+        <span className="badge" data-s={r.state} data-testid={`state-${r.id}`}>
           {stateLabel[r.state]}
         </span>
-        {r.state === "running" && r.externallyStarted && (
-          <span className="hint">iniciado externamente</span>
+      </div>
+
+      <Gauge fraction={gaugeFraction(r, totalRamBytes)}>
+        {r.state === "not_installed" ? (
+          <>
+            <Icon name="box" size={26} />
+            <span style={{ display: "block", marginTop: 6 }}>ausente</span>
+          </>
+        ) : (
+          <>
+            <b>{used ? formatBytes(used) : "0 GB"}</b>
+            <span>{inMemory} na memória</span>
+          </>
         )}
-        <span className="spacer" />
-        {r.state !== "not_installed" && (
+      </Gauge>
+
+      {r.error && <div className="core-err">{r.error}</div>}
+
+      <div className="core-foot">
+        {r.state === "not_installed" ? (
+          <span className="core-meta">Instale para controlar daqui.</span>
+        ) : (
           <>
             <button
+              className="btn primary"
               disabled={!c.canStart}
               onClick={() => onAction({ kind: "start", runtimeId: r.id })}
             >
-              Ligar
+              <Icon name="power" size={15} />
+              {r.state === "starting" ? "Ligando…" : "Ligar"}
             </button>
             <button
+              className="btn"
               disabled={!c.canStop}
               onClick={() => onAction({ kind: "stop", runtimeId: r.id })}
             >
-              Desligar
+              {r.state === "stopping" ? "Desligando…" : "Desligar"}
             </button>
+            <span className="spacer" />
+            <span className="core-meta">
+              {r.models.length} modelo{r.models.length === 1 ? "" : "s"}
+            </span>
           </>
         )}
-      </header>
-      {r.error && <pre className="runtime__error">{r.error}</pre>}
-      {r.state === "not_installed" ? (
-        <p className="hint">Não encontrado nesta máquina.</p>
-      ) : r.models.length === 0 ? (
-        <p className="hint">Nenhum modelo baixado.</p>
-      ) : (
-        <table className="models">
-          <thead>
-            <tr>
-              <th>Modelo</th>
-              <th>Tipo</th>
-              <th>Família</th>
-              <th>Parâmetros</th>
-              <th>Quantização</th>
-              <th>Tamanho</th>
-              <th>Memória</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {r.models.map((m) => (
-              <ModelRow key={m.id} runtime={r} model={m} onAction={onAction} />
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
+      </div>
+    </article>
   );
 }

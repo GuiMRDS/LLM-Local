@@ -9,6 +9,7 @@ export function App() {
       snapshot={d.snapshot}
       connected={d.connected}
       notices={d.notices}
+      events={d.events}
       onAction={(action) => void d.perform(action)}
       onDismissNotice={d.dismissNotice}
     />

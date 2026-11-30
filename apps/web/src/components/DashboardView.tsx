@@ -1,5 +1,10 @@
+import { useState } from "react";
 import type { Action, Notice, Snapshot } from "@llm-local/shared";
+import type { TimedEvent } from "../hooks/useDashboard.ts";
 import { formatBytes } from "../logic/present.ts";
+import { EventTicker } from "./EventTicker.tsx";
+import { GaugeDefs } from "./Gauge.tsx";
+import { ModelRow } from "./ModelRow.tsx";
 import { NoticeList } from "./NoticeList.tsx";
 import { RuntimeCard } from "./RuntimeCard.tsx";
 
@@ -7,42 +12,166 @@ export interface DashboardViewProps {
   snapshot: Snapshot | null;
   connected: boolean;
   notices: Notice[];
+  events: TimedEvent[];
   onAction: (action: Action) => void;
   onDismissNotice: (id: string) => void;
+}
+
+type Filter = "all" | "chat" | "embedding" | "loaded";
+const FILTERS: [Filter, string][] = [
+  ["all", "Todos"],
+  ["chat", "Chat"],
+  ["embedding", "Embedding"],
+  ["loaded", "Na memória"],
+];
+
+/** Title revealed letter by letter (Reator). */
+function RevealTitle({ lines }: { lines: string[] }) {
+  let i = 0;
+  return (
+    <h1>
+      {lines.map((line, li) => (
+        <span key={li} className={li ? "dim" : undefined} style={{ display: "block" }}>
+          {[...line].map((ch, ci) => (
+            <span key={ci} className="char" style={{ animationDelay: `${i++ * 28}ms` }}>
+              {ch === " " ? " " : ch}
+            </span>
+          ))}
+        </span>
+      ))}
+    </h1>
+  );
 }
 
 export function DashboardView({
   snapshot,
   connected,
   notices,
+  events,
   onAction,
   onDismissNotice,
 }: DashboardViewProps) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const total = snapshot?.system.totalRamBytes ?? 0;
+  const used = snapshot ? total - snapshot.system.freeRamBytes : 0;
+  const models = snapshot?.runtimes.flatMap((r) => r.models.map((m) => ({ r, m }))) ?? [];
+  const visible = models.filter(
+    ({ m }) => filter === "all" || (filter === "loaded" ? m.loaded !== null : m.kind === filter),
+  );
+  const running = snapshot?.runtimes.filter((r) => r.state === "running").length ?? 0;
+
   return (
-    <main className="dashboard">
-      <header className="dashboard__header">
-        <h1>LLM Local</h1>
-        <span className={`conn conn--${connected ? "on" : "off"}`}>
-          {connected ? "conectado ao daemon" : "sem conexão com o daemon"}
+    <div className="wrap">
+      <GaugeDefs />
+      <header className="top">
+        <div className="brand">
+          <span className="brand-mark" />
+          LLM Local
+        </div>
+        <span className={`live ${connected ? "" : "off"}`}>
+          <i />
+          {connected ? "ao vivo · 127.0.0.1:4317" : "sem conexão com o daemon"}
         </span>
+        <span className="spacer" />
         {snapshot && (
-          <span className="sysmem">
-            RAM do sistema:{" "}
-            {formatBytes(snapshot.system.totalRamBytes - snapshot.system.freeRamBytes)} usados de{" "}
-            {formatBytes(snapshot.system.totalRamBytes)}
-          </span>
+          <div className="ram">
+            <span className="label">RAM</span>
+            <div className="ram-bar">
+              <span style={{ width: `${(used / total) * 100}%` }} />
+            </div>
+            <span className="ram-text">
+              {formatBytes(used)} / {formatBytes(total)}
+            </span>
+          </div>
         )}
       </header>
-      <NoticeList notices={notices} onDismiss={onDismissNotice} />
-      {!snapshot ? (
-        <p>Carregando…</p>
-      ) : (
-        <div className="runtimes">
-          {snapshot.runtimes.map((r) => (
-            <RuntimeCard key={r.id} runtime={r} onAction={onAction} />
-          ))}
+
+      <section className="hero">
+        <div>
+          <span className="label">Painel de runtimes</span>
+          <RevealTitle lines={["Seus modelos,", "sob controle."]} />
         </div>
+        {snapshot && (
+          <div className="stats">
+            <div className="stat">
+              <b>{running}</b>
+              <span>ligados</span>
+            </div>
+            <div className="stat">
+              <b>{models.length}</b>
+              <span>modelos</span>
+            </div>
+            <div className="stat">
+              <b>{models.filter(({ m }) => m.loaded).length}</b>
+              <span>na memória</span>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {!snapshot ? (
+        <p className="empty">Conectando ao daemon…</p>
+      ) : (
+        <>
+          <section className="cores">
+            {snapshot.runtimes.map((r, i) => (
+              <RuntimeCard
+                key={r.id}
+                runtime={r}
+                totalRamBytes={total}
+                index={i}
+                onAction={onAction}
+              />
+            ))}
+          </section>
+
+          <div className="section-head">
+            <div>
+              <span className="label">Biblioteca local</span>
+              <h2>Modelos</h2>
+            </div>
+            <div className="chips">
+              {FILTERS.map(([f, label]) => (
+                <button
+                  key={f}
+                  className={`chip ${filter === f ? "on" : ""}`}
+                  onClick={() => setFilter(f)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <section className="table">
+            <div className="thead label">
+              <span>Modelo</span>
+              <span>Tipo</span>
+              <span>Família</span>
+              <span>Parâm.</span>
+              <span>Quant.</span>
+              <span>Tamanho</span>
+              <span>Memória</span>
+              <span />
+            </div>
+            {visible.length === 0 ? (
+              <div className="empty">Nenhum modelo neste filtro.</div>
+            ) : (
+              visible.map(({ r, m }, i) => (
+                <ModelRow
+                  key={`${r.id}/${m.id}`}
+                  runtime={r}
+                  model={m}
+                  index={i}
+                  onAction={onAction}
+                />
+              ))
+            )}
+          </section>
+
+          <EventTicker events={events} />
+        </>
       )}
-    </main>
+      <NoticeList notices={notices} onDismiss={onDismissNotice} />
+    </div>
   );
 }
