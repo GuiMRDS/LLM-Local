@@ -943,3 +943,26 @@ h1 .dim {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Desktop shell: the top bar drags the frameless window; native buttons sit on the right. */
+html.desktop .top {
+  -webkit-app-region: drag;
+  padding-right: 140px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: rgba(7, 8, 10, 0.85);
+  backdrop-filter: blur(12px);
+}
+html.desktop .top button,
+html.desktop .top .live {
+  -webkit-app-region: no-drag;
+}
+html.desktop ::-webkit-scrollbar {
+  width: 10px;
+}
+html.desktop ::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 10px;
+  border: 3px solid var(--bg);
+}
