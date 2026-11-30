@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { TimedEvent } from "../hooks/useDashboard.ts";
+import type { ActivityEvent } from "@llm-local/shared";
 
-const COLOR: Record<TimedEvent["kind"], string> = {
+const COLOR: Record<ActivityEvent["kind"], string> = {
   running: "var(--ok)",
   loaded: "var(--yellow)",
   error: "var(--err)",
@@ -12,15 +12,37 @@ const COLOR: Record<TimedEvent["kind"], string> = {
   unloaded: "var(--muted)",
 };
 
-const time = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const SEEN_KEY = "llm-local.activity.seen";
+
+/** Today: hh:mm(:ss). Other days get the date too (the history survives restarts). */
+function when(iso: string, seconds: boolean): string {
+  const d = new Date(iso);
+  const t = d.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(seconds ? { second: "2-digit" } : {}),
+  });
+  return d.toDateString() === new Date().toDateString()
+    ? t
+    : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} ${t}`;
+}
 
 /**
  * Top-bar activity: the latest event in one still line, plus a button that opens the
  * session history. New events since the last look show as a count.
  */
-export function ActivityMenu({ events }: { events: TimedEvent[] }) {
+export function ActivityMenu({ events }: { events: ActivityEvent[] }) {
   const [open, setOpen] = useState(false);
-  const [seenId, setSeenId] = useState(0);
+  // "Seen up to" survives reloads too, so the count only shows what's really new.
+  const [seenId, setSeen] = useState(() => Number(localStorage.getItem(SEEN_KEY)) || 0);
+  const setSeenId = (id: number) => {
+    setSeen(id);
+    try {
+      localStorage.setItem(SEEN_KEY, String(id));
+    } catch {
+      /* storage unavailable: the count just resets on reload */
+    }
+  };
   const root = useRef<HTMLDivElement>(null);
   const last = events[0];
   const unread = events.filter((e) => e.id > seenId).length;
@@ -72,7 +94,7 @@ export function ActivityMenu({ events }: { events: TimedEvent[] }) {
         {last ? (
           <span className="activity-last" key={last.id}>
             <i style={{ ["--c" as string]: COLOR[last.kind] }} />
-            <time>{time(last.at)}</time>
+            <time>{when(last.at, false)}</time>
             <span>{last.text}</span>
           </span>
         ) : (
@@ -88,7 +110,7 @@ export function ActivityMenu({ events }: { events: TimedEvent[] }) {
         <div className="activity-pop" role="dialog" aria-label="Atividade desta sessão">
           <div className="activity-head">
             <b>Atividade</b>
-            <span>desde que esta página abriu</span>
+            <span>últimos {events.length} eventos · salvos pelo daemon</span>
           </div>
           {events.length === 0 ? (
             <p className="activity-empty">
@@ -100,7 +122,7 @@ export function ActivityMenu({ events }: { events: TimedEvent[] }) {
               {events.map((e) => (
                 <li key={e.id}>
                   <i style={{ ["--c" as string]: COLOR[e.kind] }} />
-                  <time>{e.at.toLocaleTimeString("pt-BR")}</time>
+                  <time dateTime={e.at}>{when(e.at, true)}</time>
                   <span>{e.text}</span>
                 </li>
               ))}

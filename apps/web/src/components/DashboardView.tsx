@@ -1,6 +1,5 @@
 import { useState } from "react";
-import type { Action, Metrics, Notice, Snapshot } from "@llm-local/shared";
-import type { TimedEvent } from "../hooks/useDashboard.ts";
+import type { Action, ActivityEvent, Metrics, Notice, Snapshot } from "@llm-local/shared";
 import { formatBytes } from "../logic/present.ts";
 import { ActivityMenu } from "./ActivityMenu.tsx";
 import { GaugeDefs } from "./Gauge.tsx";
@@ -13,7 +12,7 @@ export interface DashboardViewProps {
   snapshot: Snapshot | null;
   connected: boolean;
   notices: Notice[];
-  events: TimedEvent[];
+  events: ActivityEvent[];
   metrics: Metrics[];
   onAction: (action: Action) => void;
   onDismissNotice: (id: string) => void;

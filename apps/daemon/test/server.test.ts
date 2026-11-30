@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { AddressInfo } from "node:net";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
-import { createSupervisor, type RuntimeSupervisor } from "@llm-local/core";
+import { createActivityLog, createSupervisor, type RuntimeSupervisor } from "@llm-local/core";
 import { FakeProvider } from "@llm-local/core/testing";
 import { buildServer } from "../src/server.ts";
 
@@ -161,6 +161,31 @@ describe("metrics endpoint", () => {
     expect((await app.inject({ url: "/api/metrics", headers: HOST })).json()).toMatchObject({
       cpu: { percent: 5 },
     });
+    await app.close();
+    await supervisor.dispose();
+  });
+});
+
+describe("activity endpoint", () => {
+  it("serves the history newest first and streams it on connect", async () => {
+    const provider = new FakeProvider({ id: "ollama", displayName: "Ollama" });
+    const supervisor = createSupervisor({
+      providers: [provider],
+      systemMemory: () => ({ totalRamBytes: 1, freeRamBytes: 1 }),
+    });
+    await supervisor.start();
+    const activity = createActivityLog();
+    activity.observe(supervisor.getSnapshot().runtimes);
+    supervisor.subscribe((e) => {
+      if (e.type === "snapshot") activity.observe(e.snapshot.runtimes);
+    });
+    const app = await buildServer({ supervisor, activity, port: PORT });
+    expect((await app.inject({ url: "/api/activity", headers: HOST })).json()).toEqual([]);
+    await supervisor.perform({ kind: "start", runtimeId: "ollama" });
+    const list = (await app.inject({ url: "/api/activity", headers: HOST })).json<
+      { text: string }[]
+    >();
+    expect(list.map((e) => e.text)).toEqual(["Ollama ligado", "Ollama ligando"]);
     await app.close();
     await supervisor.dispose();
   });

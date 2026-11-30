@@ -100,7 +100,34 @@ export const APP_ID = "llm-local" as const;
 export const DEFAULT_PORT = 4317;
 
 /** SSE event names sent on /api/events. */
-export const SSE_EVENTS = { snapshot: "snapshot", notice: "notice", metrics: "metrics" } as const;
+export const SSE_EVENTS = {
+  snapshot: "snapshot",
+  notice: "notice",
+  metrics: "metrics",
+  activity: "activity",
+} as const;
+
+export const ActivityKind = z.enum([
+  "running",
+  "stopped",
+  "starting",
+  "stopping",
+  "error",
+  "loading",
+  "loaded",
+  "unloaded",
+]);
+export type ActivityKind = z.infer<typeof ActivityKind>;
+
+/** One thing that changed in a Runtime, kept by the Daemon across restarts. */
+export const ActivityEvent = z.object({
+  id: z.number(),
+  at: z.string(),
+  kind: ActivityKind,
+  runtimeId: z.string(),
+  text: z.string(),
+});
+export type ActivityEvent = z.infer<typeof ActivityEvent>;
 
 /** Real-time usage of one Runtime's processes (the local "agent"). */
 export const RuntimeUsage = z.object({

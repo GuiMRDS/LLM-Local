@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  createActivityLog,
+  createFileActivityStore,
   createFileModelCache,
   createMetricsMonitor,
   createNodeMetricsSource,
@@ -49,6 +51,11 @@ const metrics = createMetricsMonitor({
   runtimeIds: ["ollama", "lmstudio"],
 });
 
+// What changed in the Runtimes, kept across restarts (newest 200).
+const activity = createActivityLog({
+  store: createFileActivityStore(path.join(localAppData, "llm-local", "activity.json")),
+});
+
 const supervisor = createSupervisor({
   providers: [
     new OllamaProvider({
@@ -82,7 +89,7 @@ async function alreadyRunning(): Promise<boolean> {
 }
 
 async function main() {
-  const app = await buildServer({ supervisor, metrics, webDir, port, version: VERSION });
+  const app = await buildServer({ supervisor, metrics, activity, webDir, port, version: VERSION });
   try {
     await app.listen({ host: HOST, port });
   } catch (err) {
@@ -98,7 +105,13 @@ async function main() {
     }
     throw err;
   }
+  await activity.start();
   await supervisor.start();
+  // Baseline after detection, so a restart doesn't log "ligado" for what was already on.
+  activity.observe(supervisor.getSnapshot().runtimes);
+  supervisor.subscribe((e) => {
+    if (e.type === "snapshot") activity.observe(e.snapshot.runtimes);
+  });
   metrics.start();
   console.log(`llm-local ouvindo em http://${HOST}:${port}`);
   if (!existsSync(webDir)) console.log(`(UI não encontrada em ${webDir}; rode npm run build)`);
@@ -107,6 +120,7 @@ async function main() {
     // Runtimes keep running: the Daemon going away is not "stop".
     metrics.stop();
     await supervisor.dispose();
+    await activity.flush();
     await app.close();
     process.exit(0);
   };

@@ -8,7 +8,6 @@ import {
   runtimeControls,
   formatBytes,
   memoryLabel,
-  diffRuntimes,
   gaugeFraction,
   loadedBytes,
 } from "../src/logic/present.ts";
@@ -147,40 +146,20 @@ describe("presentation rules", () => {
 });
 
 describe("session events", () => {
-  it("diffRuntimes describes state changes, loads and unloads", () => {
-    const before = runtime({ state: "stopped" });
-    const starting = runtime({ state: "starting", pendingAction: { kind: "start" } });
-    expect(diffRuntimes(null, [before])).toEqual([]);
-    expect(diffRuntimes([before], [starting]).map((e) => e.text)).toEqual(["Ollama ligando"]);
-    const on = runtime();
-    const loading = runtime({ pendingAction: { kind: "load", modelId: "qwen3:8b" } });
-    expect(diffRuntimes([on], [loading]).map((e) => e.kind)).toEqual(["loading"]);
-    const loaded = runtime({
-      models: [
-        {
-          ...on.models[0]!,
-          loaded: { totalBytes: 5.6e9, vramBytes: 5.6e9, ramBytes: 0, expiresAt: null },
-        },
-      ],
-    });
-    expect(diffRuntimes([loading], [loaded]).map((e) => e.text)).toEqual([
-      "qwen3:8b carregado · 5.2 GB",
-    ]);
-    expect(diffRuntimes([loaded], [on]).map((e) => e.kind)).toEqual(["unloaded"]);
-  });
-
-  it("useDashboard turns consecutive snapshots into timed events, newest first", () => {
+  it("useDashboard shows the daemon's saved activity as sent (newest first)", () => {
     const f = fakeClient();
     const { result } = renderHook(() => useDashboard(f.client));
-    act(() => {
-      f.handlers.onSnapshot(snapshot(runtime({ state: "stopped" })));
-      f.handlers.onSnapshot(
-        snapshot(runtime({ state: "starting", pendingAction: { kind: "start" } })),
-      );
-      f.handlers.onSnapshot(snapshot(runtime()));
+    const ev = (id: number, text: string) => ({
+      id,
+      at: "2026-01-01T10:00:00.000Z",
+      kind: "running" as const,
+      runtimeId: "ollama",
+      text,
     });
+    act(() => f.handlers.onActivity?.([ev(2, "Ollama ligado"), ev(1, "Ollama ligando")]));
     expect(result.current.events.map((e) => e.text)).toEqual(["Ollama ligado", "Ollama ligando"]);
-    expect(result.current.events[0]!.at).toBeInstanceOf(Date);
+    act(() => f.handlers.onActivity?.([]));
+    expect(result.current.events).toEqual([]);
   });
 
   it("gaugeFraction is the share of RAM held by the runtime's models", () => {
