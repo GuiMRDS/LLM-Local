@@ -1,4 +1,12 @@
-import { Action, ApiError, Notice, Snapshot, SSE_EVENTS } from "@llm-local/shared";
+import {
+  Action,
+  ActivityEvent,
+  ApiError,
+  Metrics,
+  Notice,
+  Snapshot,
+  SSE_EVENTS,
+} from "@llm-local/shared";
 
 export class DaemonError extends Error {
   constructor(
@@ -13,6 +21,10 @@ export interface DaemonHandlers {
   onSnapshot(s: Snapshot): void;
   onNotice(n: Notice): void;
   onConnectionChange(connected: boolean): void;
+  /** Real-time machine metrics (optional: older daemons don't send them). */
+  onMetrics?(m: Metrics): void;
+  /** The Daemon's saved activity history, newest first (whole list on every change). */
+  onActivity?(events: ActivityEvent[]): void;
 }
 
 /** The UI's only way to reach the Daemon. Swap it for a fake in tests. */
@@ -21,6 +33,27 @@ export interface DaemonClient {
   connect(handlers: DaemonHandlers): () => void;
   /** Resolves when the Action finished; throws DaemonError otherwise. */
   perform(action: Action): Promise<void>;
+  /** Forgets the Daemon's activity history; throws DaemonError on failure. */
+  clearActivity(): Promise<void>;
+}
+
+/** JSON POST to the Daemon; any non-2xx becomes a DaemonError. */
+async function post(url: string, body: unknown): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new DaemonError("network", "Sem conexão com o daemon.");
+  }
+  if (res.ok) return;
+  const parsed = ApiError.safeParse(await res.json().catch(() => null));
+  throw parsed.success
+    ? new DaemonError(parsed.data.error, parsed.data.message)
+    : new DaemonError("action_failed", `Erro ${res.status}`);
 }
 
 export function createDaemonClient(baseUrl = ""): DaemonClient {
@@ -37,25 +70,21 @@ export function createDaemonClient(baseUrl = ""): DaemonClient {
         const parsed = Notice.safeParse(JSON.parse((e as MessageEvent<string>).data) as unknown);
         if (parsed.success) h.onNotice(parsed.data);
       });
+      es.addEventListener(SSE_EVENTS.metrics, (e) => {
+        const parsed = Metrics.safeParse(JSON.parse((e as MessageEvent<string>).data) as unknown);
+        if (parsed.success) h.onMetrics?.(parsed.data);
+      });
+      es.addEventListener(SSE_EVENTS.activity, (e) => {
+        const parsed = ActivityEvent.array().safeParse(
+          JSON.parse((e as MessageEvent<string>).data) as unknown,
+        );
+        if (parsed.success) h.onActivity?.(parsed.data);
+      });
       return () => es.close();
     },
 
-    async perform(action) {
-      let res: Response;
-      try {
-        res = await fetch(`${baseUrl}/api/actions`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(Action.parse(action)),
-        });
-      } catch {
-        throw new DaemonError("network", "Sem conexão com o daemon.");
-      }
-      if (res.ok) return;
-      const body = ApiError.safeParse(await res.json().catch(() => null));
-      throw body.success
-        ? new DaemonError(body.data.error, body.data.message)
-        : new DaemonError("action_failed", `Erro ${res.status}`);
-    },
+    perform: (action) => post(`${baseUrl}/api/actions`, Action.parse(action)),
+
+    clearActivity: () => post(`${baseUrl}/api/activity/clear`, {}),
   };
 }

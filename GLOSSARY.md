@@ -43,4 +43,29 @@ O processo local que é o único dono dos Providers. A interface só vê os Runt
 _Avoid_: servidor, backend, agente
 
 **Evento de estado** (_StateEvent_):
-Aviso emitido pelo Daemon sempre que o Estado de um Runtime, seus Modelos ou suas Instâncias carregadas mudam, ou quando uma Ação falha.
+Aviso emitido pelo Daemon sempre que o Estado de um Runtime, seus Modelos ou suas Instâncias carregadas mudam, ou quando uma Ação falha. Transitório: vai para quem está conectado e não é guardado.
+
+**Aviso** (_Notice_):
+Mensagem curta para o usuário sobre algo que deu errado ou precisa de atenção (uma Ação falhou, um Runtime parou sozinho). Aparece no canto e some sozinha.
+
+## Uso e histórico
+
+**Agente local** (_RuntimeUsage_):
+Os processos de um Runtime vistos pelo sistema operacional: CPU, memória, GPU e VRAM que eles estão usando agora. É como a interface chama os Runtimes na aba Desempenho. Processos filhos contam para o Runtime pai (o `llama-server.exe` do Ollama é do Ollama).
+_Avoid_: agente de IA, bot
+
+**Métricas** (_Metrics_):
+Uma leitura da máquina num instante, no nível do Gerenciador de Tarefas (CPU, memória, disco, rede, GPU), mais o uso de cada Agente local. O Daemon envia uma a cada ~2,5 s; a aba Desempenho mostra os últimos 60 s.
+
+**Evento de atividade** (_ActivityEvent_):
+Uma mudança registrada no Histórico: Runtime ligando, ligado, desligando, desligado ou em erro; Modelo carregando, carregado ou saindo da memória. Traz o Modelo (parâmetros, quantização, tipo) e, quando algo termina, quanto tempo durou.
+
+**Histórico** (_ActivityLog_):
+Os últimos 200 Eventos de atividade, guardados pelo Daemon em disco. Sobrevive a recarregar a página e a reiniciar o Daemon; o usuário pode limpar.
+_Avoid_: log, eventos da sessão
+
+**Tempo na memória**:
+Quanto tempo uma Instância carregada existiu, de "carregado" até "saiu da memória".
+
+**Tempo em uso**:
+A parte do Tempo na memória em que o Runtime estava de fato trabalhando (GPU acima de 10% ou CPU acima de 20%). É uma estimativa: com dois Modelos do mesmo Runtime carregados, os dois recebem o mesmo tempo.

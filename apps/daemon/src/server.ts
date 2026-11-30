@@ -1,11 +1,20 @@
 import { existsSync } from "node:fs";
 import Fastify, { type FastifyInstance } from "fastify";
 import fastifyStatic from "@fastify/static";
-import { SupervisorError, type RuntimeSupervisor } from "@llm-local/core";
+import {
+  SupervisorError,
+  type ActivityLog,
+  type MetricsMonitor,
+  type RuntimeSupervisor,
+} from "@llm-local/core";
 import { Action, APP_ID, SSE_EVENTS, type ApiError } from "@llm-local/shared";
 
 export interface ServerOptions {
   supervisor: RuntimeSupervisor;
+  /** Real-time machine + runtime process metrics (optional). */
+  metrics?: MetricsMonitor;
+  /** Persistent history of what changed in the Runtimes (optional). */
+  activity?: ActivityLog;
   /** Built web UI (apps/web/dist). Skipped if missing. */
   webDir?: string;
   /** Host headers accepted (DNS-rebinding guard). Default: localhost/127.0.0.1 on `port`. */
@@ -48,6 +57,17 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
 
   app.get("/api/snapshot", () => supervisor.getSnapshot());
 
+  app.get("/api/metrics", () => opts.metrics?.latest() ?? null);
+
+  app.get("/api/activity", () => opts.activity?.list() ?? []);
+
+  app.post("/api/activity/clear", (_req, reply) => {
+    if (!opts.activity)
+      return reply.code(404).send({ error: "not_found", message: "Sem histórico." });
+    opts.activity.clear();
+    return { ok: true };
+  });
+
   app.get("/api/events", (req, reply) => {
     reply.hijack();
     const res = reply.raw;
@@ -64,9 +84,16 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
         ? send(SSE_EVENTS.snapshot, e.snapshot)
         : send(SSE_EVENTS.notice, e.notice),
     );
+    if (opts.activity) send(SSE_EVENTS.activity, opts.activity.list());
+    const unsubscribeActivity = opts.activity?.subscribe((list) => send(SSE_EVENTS.activity, list));
+    const latest = opts.metrics?.latest();
+    if (latest) send(SSE_EVENTS.metrics, latest);
+    const unsubscribeMetrics = opts.metrics?.subscribe((m) => send(SSE_EVENTS.metrics, m));
     const ping = setInterval(() => res.write(": ping\n\n"), opts.sseHeartbeatMs ?? 15_000);
     req.raw.on("close", () => {
       unsubscribe();
+      unsubscribeMetrics?.();
+      unsubscribeActivity?.();
       clearInterval(ping);
     });
   });

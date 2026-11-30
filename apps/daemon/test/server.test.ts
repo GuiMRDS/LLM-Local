@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { AddressInfo } from "node:net";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
-import { createSupervisor, type RuntimeSupervisor } from "@llm-local/core";
+import { createActivityLog, createSupervisor, type RuntimeSupervisor } from "@llm-local/core";
 import { FakeProvider } from "@llm-local/core/testing";
 import { buildServer } from "../src/server.ts";
 
@@ -132,5 +132,69 @@ describe("daemon HTTP API", () => {
     expect(events[3]!.data).toMatchObject({ level: "error", runtimeId: "ollama" });
     await reader.cancel();
     res.destroy();
+  });
+});
+
+describe("metrics endpoint", () => {
+  it("serves the latest sample, or null before the first one", async () => {
+    const provider = new FakeProvider({ id: "ollama", displayName: "Ollama" });
+    const supervisor = createSupervisor({
+      providers: [provider],
+      systemMemory: () => ({ totalRamBytes: 1, freeRamBytes: 1 }),
+    });
+    let latest: unknown = null;
+    const metrics = {
+      start() {},
+      stop() {},
+      latest: () => latest,
+      subscribe: () => () => {},
+    } as never;
+    const app = await buildServer({ supervisor, metrics, port: PORT });
+    expect((await app.inject({ url: "/api/metrics", headers: HOST })).json()).toBeNull();
+    latest = {
+      at: "x",
+      cpu: { percent: 5, cores: 12 },
+      ram: { totalBytes: 2, usedBytes: 1 },
+      gpu: { name: null, percent: null, vramTotalBytes: null, vramUsedBytes: null },
+      runtimes: [],
+    };
+    expect((await app.inject({ url: "/api/metrics", headers: HOST })).json()).toMatchObject({
+      cpu: { percent: 5 },
+    });
+    await app.close();
+    await supervisor.dispose();
+  });
+});
+
+describe("activity endpoint", () => {
+  it("serves the history newest first and streams it on connect", async () => {
+    const provider = new FakeProvider({ id: "ollama", displayName: "Ollama" });
+    const supervisor = createSupervisor({
+      providers: [provider],
+      systemMemory: () => ({ totalRamBytes: 1, freeRamBytes: 1 }),
+    });
+    await supervisor.start();
+    const activity = createActivityLog();
+    activity.observe(supervisor.getSnapshot().runtimes);
+    supervisor.subscribe((e) => {
+      if (e.type === "snapshot") activity.observe(e.snapshot.runtimes);
+    });
+    const app = await buildServer({ supervisor, activity, port: PORT });
+    expect((await app.inject({ url: "/api/activity", headers: HOST })).json()).toEqual([]);
+    await supervisor.perform({ kind: "start", runtimeId: "ollama" });
+    const list = (await app.inject({ url: "/api/activity", headers: HOST })).json<
+      { text: string }[]
+    >();
+    expect(list.map((e) => e.text)).toEqual(["Ollama ligado", "Ollama ligando"]);
+    const cleared = await app.inject({
+      method: "POST",
+      url: "/api/activity/clear",
+      headers: json,
+      payload: "{}",
+    });
+    expect(cleared.statusCode).toBe(200);
+    expect((await app.inject({ url: "/api/activity", headers: HOST })).json()).toEqual([]);
+    await app.close();
+    await supervisor.dispose();
   });
 });

@@ -1,14 +1,31 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { Action, Notice, RuntimeView, Snapshot } from "@llm-local/shared";
+import type {
+  Action,
+  ActivityEvent,
+  Metrics,
+  Notice,
+  RuntimeView,
+  Snapshot,
+} from "@llm-local/shared";
 import { DaemonError, type DaemonClient, type DaemonHandlers } from "../src/api/daemon-client.ts";
 import { useDashboard } from "../src/hooks/useDashboard.ts";
-import { modelControls, runtimeControls, formatBytes, memoryLabel } from "../src/logic/present.ts";
+import {
+  modelControls,
+  runtimeControls,
+  formatBytes,
+  memoryLabel,
+  gaugeFraction,
+  loadedBytes,
+} from "../src/logic/present.ts";
+import { formatRate, formatUptime, niceMax, perfResources } from "../src/logic/performance.ts";
+import { eventDetails, formatDuration, groupByDay, modelUsage } from "../src/logic/history.ts";
 
 function fakeClient() {
   let handlers: DaemonHandlers | null = null;
   const performed: Action[] = [];
   let failWith: DaemonError | null = null;
+  let cleared = 0;
   const client: DaemonClient = {
     connect(h) {
       handlers = h;
@@ -18,11 +35,18 @@ function fakeClient() {
       performed.push(a);
       if (failWith) throw failWith;
     },
+    async clearActivity() {
+      cleared++;
+      if (failWith) throw failWith;
+    },
   };
   return {
     client,
     performed,
     failNext: (e: DaemonError) => (failWith = e),
+    get cleared() {
+      return cleared;
+    },
     get handlers() {
       return handlers!;
     },
@@ -134,5 +158,225 @@ describe("presentation rules", () => {
     expect(formatBytes(null)).toBe("—");
     expect(formatBytes(274302450)).toBe("262 MB");
     expect(formatBytes(5225388164)).toBe("4.9 GB");
+  });
+});
+
+describe("session events", () => {
+  it("useDashboard shows the daemon's saved activity as sent (newest first)", () => {
+    const f = fakeClient();
+    const { result } = renderHook(() => useDashboard(f.client));
+    const ev = (id: number, text: string) => ({
+      id,
+      at: "2026-01-01T10:00:00.000Z",
+      kind: "running" as const,
+      runtimeId: "ollama",
+      text,
+    });
+    act(() => f.handlers.onActivity?.([ev(2, "Ollama ligado"), ev(1, "Ollama ligando")]));
+    expect(result.current.events.map((e) => e.text)).toEqual(["Ollama ligado", "Ollama ligando"]);
+    act(() => f.handlers.onActivity?.([]));
+    expect(result.current.events).toEqual([]);
+  });
+
+  it("gaugeFraction is the share of RAM held by the runtime's models", () => {
+    const r = runtime({
+      models: [
+        {
+          ...runtime().models[0]!,
+          loaded: { totalBytes: 4e9, vramBytes: 4e9, ramBytes: 0, expiresAt: null },
+        },
+      ],
+    });
+    expect(loadedBytes(r)).toBe(4e9);
+    expect(gaugeFraction(r, 16e9)).toBe(0.25);
+    expect(gaugeFraction(r, 0)).toBe(0);
+  });
+});
+
+describe("Desempenho (Task Manager view)", () => {
+  const sample = (sec: number, cpu: number, ollamaCpu: number): Metrics => ({
+    at: new Date(Date.UTC(2026, 0, 1, 0, 0, sec)).toISOString(),
+    cpu: { percent: cpu, cores: 12, physicalCores: 6, name: "Ryzen", speedGhz: 3.5, baseGhz: 3.6 },
+    system: { processes: 300, threads: 5000, handles: 170000, uptimeSeconds: 90061 },
+    ram: {
+      totalBytes: 16e9,
+      usedBytes: 4e9,
+      committedBytes: 8e9,
+      commitLimitBytes: 20e9,
+      cachedBytes: 2e9,
+    },
+    disk: { percent: 3, readBytesPerSec: 1000, writeBytesPerSec: 0 },
+    network: { sendBytesPerSec: 1000, receiveBytesPerSec: 50_000 },
+    gpu: {
+      name: "GPU X",
+      percent: 7,
+      vramTotalBytes: 8e9,
+      vramUsedBytes: 2e9,
+      sharedUsedBytes: 1e8,
+    },
+    runtimes: [
+      {
+        runtimeId: "ollama",
+        processes: 2,
+        cpuPercent: ollamaCpu,
+        memoryBytes: 1e9,
+        gpuPercent: 40,
+        vramBytes: 5e9,
+      },
+    ],
+  });
+
+  it("formats like Task Manager", () => {
+    expect(formatUptime(90061)).toBe("1:01:01:01");
+    expect(formatRate(50_000)).toBe("400 Kbps");
+    expect(formatRate(1000)).toBe("8.0 Kbps");
+    expect(niceMax(420_000, 1e5)).toBe(500_000);
+    expect(niceMax(10, 1e5)).toBe(1e5);
+  });
+
+  it("lists machine resources then each installed runtime, graphs over the last 60 s", () => {
+    const metrics = [sample(0, 50, 1), sample(70, 10, 2), sample(100, 30, 5)];
+    const rs = perfResources(metrics, [
+      runtime(),
+      runtime({ id: "lmstudio", state: "not_installed" }),
+    ]);
+    expect(rs.map((r) => r.key)).toEqual(["cpu", "ram", "disk", "net", "gpu", "agent:ollama"]);
+    const cpu = rs[0]!;
+    expect(cpu.graph.series[0]!.points.map((p) => p.v)).toEqual([10, 30]); // sample at 0 s is out of the window
+    expect(cpu.stats.find((s) => s.label === "Tempo ativo")!.value).toBe("1:01:01:01");
+    expect(rs[1]!.bar!.parts.map((p) => [p.label, p.value])).toEqual([
+      ["Em uso", 4e9],
+      ["Em cache", 2e9],
+      ["Livre", 10e9],
+    ]);
+    expect(rs[3]!.graph.maxLabel).toBe("500 Kbps");
+    const agent = rs[5]!;
+    expect(agent).toMatchObject({ group: "agent", name: "Ollama", summary: "5.0%  5.6 GB" });
+    expect(agent.stats.find((s) => s.label === "VRAM")!.value).toBe("4.7 GB");
+    expect(perfResources([], [])).toEqual([]);
+  });
+
+  it("useDashboard keeps the metrics history in order", () => {
+    const f = fakeClient();
+    const { result } = renderHook(() => useDashboard(f.client));
+    act(() => {
+      f.handlers.onMetrics?.(sample(1, 1, 0));
+      f.handlers.onMetrics?.(sample(2, 2, 0));
+    });
+    expect(result.current.metrics.map((m) => m.cpu.percent)).toEqual([1, 2]);
+  });
+});
+
+describe("Histórico", () => {
+  const ev = (
+    over: Partial<ActivityEvent> & Pick<ActivityEvent, "id" | "at" | "kind">,
+  ): ActivityEvent => ({
+    runtimeId: "ollama",
+    text: "x",
+    ...over,
+  });
+  const model = {
+    family: "qwen3",
+    parameterSize: "8.2B",
+    quantization: "Q4_K_M",
+    kind: "chat" as const,
+  };
+
+  it("formats durations and event details", () => {
+    expect(formatDuration(8_000)).toBe("8 s");
+    expect(formatDuration(12 * 60_000)).toBe("12 min");
+    expect(formatDuration(65 * 60_000)).toBe("1 h 05 min");
+    expect(formatDuration(27 * 3_600_000)).toBe("1 d 3 h");
+    expect(
+      eventDetails(
+        ev({
+          id: 1,
+          at: "x",
+          kind: "unloaded",
+          modelId: "m",
+          model,
+          durationMs: 600_000,
+          activeMs: 90_000,
+        }),
+      ),
+    ).toEqual(["8.2B · Q4_K_M · Chat", "ficou 10 min na memória", "em uso 1 min"]);
+    expect(eventDetails(ev({ id: 1, at: "x", kind: "loaded", model, durationMs: 8000 }))).toEqual([
+      "8.2B · Q4_K_M · Chat",
+      "carregou em 8 s",
+    ]);
+  });
+
+  it("modelUsage sums sessions per model and counts the open one", () => {
+    const t0 = Date.parse("2026-01-01T10:00:00Z");
+    const iso = (min: number) => new Date(t0 + min * 60_000).toISOString();
+    // newest first, as the daemon sends them
+    const events = [
+      ev({ id: 4, at: iso(30), kind: "loaded", modelId: "qwen3:8b", model, bytes: 5.6e9 }),
+      ev({
+        id: 3,
+        at: iso(20),
+        kind: "unloaded",
+        modelId: "qwen3:8b",
+        durationMs: 10 * 60_000,
+        activeMs: 120_000,
+      }),
+      ev({ id: 2, at: iso(10), kind: "loaded", modelId: "qwen3:8b", model, bytes: 5.6e9 }),
+      ev({ id: 1, at: iso(0), kind: "running" }),
+    ];
+    const loadedNow = runtime({
+      models: [
+        {
+          ...runtime().models[0]!,
+          loaded: { totalBytes: 5.6e9, vramBytes: null, ramBytes: null, expiresAt: null },
+        },
+      ],
+    });
+    const [row] = modelUsage(events, [loadedNow], t0 + 35 * 60_000);
+    expect(row).toMatchObject({
+      modelId: "qwen3:8b",
+      runtimeName: "Ollama",
+      loads: 2,
+      inMemoryMs: 15 * 60_000,
+      activeMs: 120_000,
+      loadedSince: iso(30),
+      spec: "8.2B · Q4_K_M · Chat",
+    });
+    // Not loaded any more (e.g. the daemon missed the unload): the open session isn't counted.
+    expect(modelUsage(events, [runtime()], t0 + 35 * 60_000)[0]).toMatchObject({
+      inMemoryMs: 10 * 60_000,
+      loadedSince: null,
+    });
+  });
+
+  it("groups the timeline by day", () => {
+    const now = Date.parse("2026-01-02T12:00:00");
+    const days = groupByDay(
+      [
+        ev({ id: 3, at: new Date("2026-01-02T09:00:00").toISOString(), kind: "running" }),
+        ev({ id: 2, at: new Date("2026-01-01T20:00:00").toISOString(), kind: "stopped" }),
+        ev({ id: 1, at: new Date("2025-12-28T20:00:00").toISOString(), kind: "running" }),
+      ],
+      now,
+    );
+    expect(
+      days.map((d) => [
+        d.label.startsWith("Hoje") || d.label.startsWith("Ontem") ? d.label : "older",
+        d.events.length,
+      ]),
+    ).toEqual([
+      ["Hoje", 1],
+      ["Ontem", 1],
+      ["older", 1],
+    ]);
+  });
+
+  it("clearActivity asks the daemon; failures become a notice", async () => {
+    const f = fakeClient();
+    const { result } = renderHook(() => useDashboard(f.client));
+    await act(() => result.current.clearActivity());
+    expect(f.cleared).toBe(1);
+    f.failNext(new DaemonError("network", "Sem conexão com o daemon."));
+    await act(() => result.current.clearActivity());
+    expect(result.current.notices[0]!.message).toMatch(/limpar o histórico/);
   });
 });

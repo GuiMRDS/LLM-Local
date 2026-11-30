@@ -71,3 +71,13 @@ export function memoryLabel(m: Model): string | null {
   }
   return l.totalBytes !== null ? formatBytes(l.totalBytes) : "memória não informada";
 }
+
+/** Bytes held by a Runtime's loaded instances. */
+export function loadedBytes(r: RuntimeView): number {
+  return r.models.reduce((sum, m) => sum + (m.loaded?.totalBytes ?? 0), 0);
+}
+
+/** 0..1 share of the machine's RAM held by a Runtime's models (the Reator gauge). */
+export function gaugeFraction(r: RuntimeView, totalRamBytes: number): number {
+  return totalRamBytes > 0 ? Math.min(1, loadedBytes(r) / totalRamBytes) : 0;
+}

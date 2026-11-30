@@ -1,0 +1,22 @@
+/* Fonts of the Reator design system (Google Fonts, SIL OFL), latin subset. Offline: no CDN. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url(fonts/Inter-var.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 300 600;
+  font-display: swap;
+  src: url(fonts/SpaceGrotesk-var.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url(fonts/GeistMono-var.woff2) format("woff2");
+}

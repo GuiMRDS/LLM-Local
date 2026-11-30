@@ -1,0 +1,1587 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reator · Design System · LLM Local</title>
+    <link rel="stylesheet" href="../shared/fonts.css" />
+    <style>
+      :root {
+        --bg: #07080a;
+        --surface: #0d0f12;
+        --surface-2: #12151a;
+        --line: rgba(255, 255, 255, 0.07);
+        --line-2: rgba(255, 255, 255, 0.12);
+        --text: #e8eaed;
+        --muted: #959ba4; /* 6.5:1+ */
+        --dim: #7a808a; /* 4.6:1+ on every surface (WCAG AA) */
+        --ember: #fcd34d;
+        --ember-soft: rgba(252, 211, 77, 0.14);
+        --coolant: #3fd8ff;
+        --coolant-soft: rgba(63, 216, 255, 0.12);
+        --ok: #4ade80;
+        --err: #ff4d5e;
+        --warn: #fcd34d;
+        --font-display: "Space Grotesk", system-ui, sans-serif;
+        --font-body: "Inter", system-ui, sans-serif;
+        --font-mono: "Geist Mono", ui-monospace, monospace;
+        --r-sm: 6px;
+        --r-md: 12px;
+        --r-lg: 20px;
+        --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+        --ease-io: cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 400 14px/1.6 var(--font-body);
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background-image:
+          linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+        background-size: 48px 48px;
+        mask-image: radial-gradient(ellipse at 50% 0%, #000 25%, transparent 70%);
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      .label {
+        font: 500 10.5px/1 var(--font-mono);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      nav {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: flex;
+        gap: 22px;
+        align-items: center;
+        padding: 16px 40px;
+        background: rgba(7, 8, 10, 0.8);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--line);
+      }
+      nav b {
+        font: 600 14px var(--font-display);
+        margin-right: auto;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      nav b i {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--ember);
+        box-shadow: 0 0 12px var(--ember);
+      }
+      nav a {
+        color: var(--muted);
+        text-decoration: none;
+        font: 500 11px var(--font-mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        transition: color 0.2s;
+      }
+      nav a:hover {
+        color: var(--text);
+      }
+      main {
+        position: relative;
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 40px 120px;
+      }
+      section {
+        padding: 72px 0 24px;
+        border-bottom: 1px solid var(--line);
+      }
+      .sec-head {
+        display: grid;
+        grid-template-columns: 220px 1fr;
+        gap: 32px;
+        margin-bottom: 36px;
+      }
+      .sec-head h2 {
+        font: 500 28px/1.1 var(--font-display);
+        letter-spacing: -0.02em;
+        margin: 10px 0 0;
+      }
+      .sec-head p {
+        color: var(--muted);
+        max-width: 560px;
+        margin: 0;
+        align-self: end;
+      }
+      .hero {
+        padding: 110px 0 70px;
+      }
+      .hero h1 {
+        font: 500 clamp(56px, 9vw, 112px)/0.9 var(--font-display);
+        letter-spacing: -0.045em;
+        margin: 18px 0 26px;
+      }
+      .hero h1 span {
+        color: var(--dim);
+      }
+      .hero p {
+        max-width: 560px;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .principles {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin-top: 44px;
+      }
+      .card {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: var(--r-lg);
+        background: linear-gradient(180deg, var(--surface-2), var(--surface));
+        padding: 22px;
+      }
+      .card h3 {
+        font: 600 16px var(--font-display);
+        margin: 12px 0 6px;
+      }
+      .card p {
+        color: var(--muted);
+        margin: 0;
+        font-size: 13px;
+      }
+      .grid {
+        display: grid;
+        gap: 14px;
+      }
+      .g2 {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .g3 {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .g4 {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .g6 {
+        grid-template-columns: repeat(6, 1fr);
+      }
+      .swatch {
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        overflow: hidden;
+        background: var(--surface);
+      }
+      .swatch div {
+        height: 92px;
+      }
+      .swatch p {
+        margin: 0;
+        padding: 10px 12px;
+        font: 500 11px/1.5 var(--font-mono);
+        color: var(--muted);
+      }
+      .swatch p b {
+        display: block;
+        color: var(--text);
+        font: 600 12px var(--font-body);
+      }
+      .type-row {
+        display: grid;
+        grid-template-columns: 220px 1fr;
+        gap: 32px;
+        align-items: baseline;
+        padding: 22px 0;
+        border-top: 1px solid var(--line);
+      }
+      .demo-area {
+        min-height: 120px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+      }
+      .note {
+        font: 400 12px var(--font-mono);
+        color: var(--dim);
+        margin-top: 12px;
+      }
+      code {
+        font: 500 12px var(--font-mono);
+        color: var(--coolant);
+      }
+
+      /* ===== Components (same rules as index.html) ===== */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 36px;
+        padding: 0 16px;
+        border-radius: 99px;
+        border: 1px solid var(--line-2);
+        background: transparent;
+        font: 500 13px var(--font-body);
+        transition:
+          background 0.25s,
+          color 0.25s,
+          border-color 0.25s,
+          transform 0.2s,
+          box-shadow 0.25s;
+      }
+      .btn:hover:not(:disabled) {
+        border-color: var(--text);
+      }
+      .btn:active:not(:disabled) {
+        transform: scale(0.97);
+      }
+      .btn.primary {
+        background: var(--ember);
+        border-color: var(--ember);
+        color: #1c1500;
+      }
+      .btn.primary:hover:not(:disabled) {
+        background: #fde68a;
+        border-color: #fde68a;
+        box-shadow: 0 0 24px var(--ember-soft);
+      }
+      .btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .btn.primary:disabled {
+        background: transparent;
+        color: var(--muted);
+        border-color: var(--line-2);
+      }
+      .btn.sm {
+        height: 30px;
+        padding: 0 12px;
+        font-size: 12px;
+      }
+      .btn.ghost {
+        border-color: transparent;
+        color: var(--muted);
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 10px;
+        border-radius: 99px;
+        font: 500 10.5px var(--font-mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        border: 1px solid var(--line-2);
+        color: var(--muted);
+      }
+      .badge::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .badge[data-s="running"] {
+        color: var(--ok);
+        border-color: rgba(74, 222, 128, 0.25);
+      }
+      .badge[data-s="starting"],
+      .badge[data-s="stopping"] {
+        color: var(--warn);
+        border-color: rgba(255, 181, 71, 0.25);
+      }
+      .badge[data-s="starting"]::before,
+      .badge[data-s="stopping"]::before {
+        animation: blink 0.8s steps(2) infinite;
+      }
+      .badge[data-s="error"] {
+        color: var(--err);
+        border-color: rgba(255, 77, 94, 0.3);
+      }
+      .badge[data-s="not_installed"] {
+        color: var(--dim);
+        border-style: dashed;
+      }
+      .chips {
+        display: inline-flex;
+        gap: 6px;
+        padding: 4px;
+        border: 1px solid var(--line);
+        border-radius: 99px;
+      }
+      .chip {
+        border: 0;
+        background: transparent;
+        padding: 6px 14px;
+        border-radius: 99px;
+        font: 500 12px var(--font-body);
+        color: var(--muted);
+        transition:
+          background 0.25s,
+          color 0.25s;
+      }
+      .chip.on {
+        background: var(--surface-2);
+        color: var(--text);
+        box-shadow: inset 0 0 0 1px var(--line-2);
+      }
+      .mem {
+        display: grid;
+        gap: 6px;
+        width: 240px;
+      }
+      .mem-bar {
+        height: 6px;
+        border-radius: 6px;
+        background: var(--line);
+        overflow: hidden;
+        position: relative;
+      }
+      .mem-bar span {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: linear-gradient(90deg, var(--coolant), var(--ember));
+        border-radius: 6px;
+        transition: width 1s var(--ease-out);
+      }
+      .mem-bar.busy span {
+        width: 40% !important;
+        background: linear-gradient(90deg, transparent, var(--warn), transparent);
+        animation: scan 1.2s var(--ease-io) infinite;
+      }
+      .mem-text {
+        font: 500 11px var(--font-mono);
+        color: var(--muted);
+      }
+      .toast {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 12px;
+        align-items: start;
+        padding: 14px 16px;
+        border-radius: var(--r-md);
+        background: rgba(18, 21, 26, 0.92);
+        border: 1px solid var(--line-2);
+        box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.6);
+        font-size: 13px;
+        max-width: 380px;
+      }
+      .toast[data-l="error"] > svg {
+        color: var(--err);
+      }
+      .toast[data-l="warning"] > svg {
+        color: var(--warn);
+      }
+      .toast[data-l="info"] > svg {
+        color: var(--coolant);
+      }
+      .toast button {
+        border: 0;
+        background: none;
+        color: var(--muted);
+        padding: 0;
+      }
+      .ev {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        font: 500 12px var(--font-mono);
+        color: var(--muted);
+      }
+      .ev time {
+        color: var(--dim);
+      }
+      .ev i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--c);
+      }
+      .row {
+        position: relative;
+        display: grid;
+        grid-template-columns: 2fr 1fr 1.6fr auto;
+        gap: 16px;
+        align-items: center;
+        padding: 14px 20px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        background: var(--surface);
+      }
+      .row::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 14px;
+        bottom: 14px;
+        width: 2px;
+        border-radius: 2px;
+        background: var(--ember);
+      }
+      .row[data-loaded] {
+        background: linear-gradient(90deg, var(--ember-soft), var(--surface) 50%);
+      }
+      .m-id {
+        font: 500 13.5px var(--font-mono);
+      }
+      .m-rt {
+        font: 400 11px var(--font-mono);
+        color: var(--dim);
+      }
+      .kind {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .kind svg {
+        color: var(--coolant);
+      }
+
+      /* Gauge (core) */
+      .core {
+        text-align: center;
+      }
+      .gauge {
+        position: relative;
+        margin: 10px auto;
+        width: 150px;
+        height: 150px;
+        display: grid;
+        place-items: center;
+      }
+      .halo {
+        position: absolute;
+        inset: -26px;
+        border-radius: 50%;
+        background: radial-gradient(circle, var(--ember-soft) 0%, transparent 62%);
+        opacity: 0;
+      }
+      .core[data-s="running"] .halo {
+        opacity: 1;
+        animation: core-breathe 4s ease-in-out infinite;
+      }
+      .core[data-s="error"] .halo {
+        opacity: 1;
+        background: radial-gradient(circle, rgba(255, 77, 94, 0.16), transparent 62%);
+      }
+      .gauge > svg {
+        position: absolute;
+        inset: 0;
+        transform: rotate(-90deg);
+      }
+      .track {
+        stroke: var(--line-2);
+      }
+      .ticks {
+        stroke: var(--line);
+        stroke-dasharray: 1 7.2;
+      }
+      .arc {
+        stroke: url(#grad);
+        stroke-linecap: round;
+        transition: stroke-dashoffset 1.2s var(--ease-out);
+      }
+      .spin {
+        opacity: 0;
+        stroke: var(--warn);
+        stroke-dasharray: 60 400;
+        transform-origin: center;
+      }
+      .core[data-s="starting"] .spin,
+      .core[data-s="stopping"] .spin {
+        opacity: 1;
+        animation: spin 1.4s linear infinite;
+      }
+      .core[data-s="not_installed"] .gauge {
+        opacity: 0.45;
+      }
+      .core[data-s="not_installed"] .track {
+        stroke-dasharray: 4 6;
+      }
+      .gauge-center b {
+        display: block;
+        font: 500 24px/1 var(--font-display);
+      }
+      .gauge-center span {
+        font: 500 9.5px var(--font-mono);
+        color: var(--muted);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .beam {
+        position: absolute;
+        pointer-events: none;
+        opacity: 0;
+      }
+      .core[data-s="running"] .beam,
+      .beam.show {
+        opacity: 1;
+      }
+      .beam.h {
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 1px;
+        overflow: hidden;
+      }
+      .beam.h::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(90deg, transparent, var(--ember), transparent);
+        transform: translateX(-100%);
+        animation: beam-x 4.5s var(--ease-io) infinite;
+      }
+      .beam.v {
+        top: 0;
+        bottom: 0;
+        right: 0;
+        width: 1px;
+        overflow: hidden;
+      }
+      .beam.v::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, transparent, var(--coolant), transparent);
+        transform: translateY(-100%);
+        animation: beam-y 5.5s var(--ease-io) 1.6s infinite;
+      }
+
+      /* Motion demos */
+      .motion .stage {
+        height: 130px;
+        display: grid;
+        place-items: center;
+        border: 1px dashed var(--line-2);
+        border-radius: var(--r-md);
+        margin: 14px 0 10px;
+        overflow: hidden;
+        position: relative;
+      }
+      .motion .spec {
+        font: 400 11px/1.6 var(--font-mono);
+        color: var(--muted);
+      }
+      .blob {
+        width: 54px;
+        height: 54px;
+        border-radius: 14px;
+        background: var(--ember);
+      }
+      .play-rise .blob {
+        animation: rise 0.9s var(--ease-out) both;
+      }
+      .char {
+        display: inline-block;
+        opacity: 0;
+        transform: translateY(60%);
+        filter: blur(6px);
+      }
+      .play-chars .char {
+        animation: char-in 0.9s var(--ease-out) forwards;
+      }
+      .breathe {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        background: radial-gradient(circle, var(--ember), transparent 70%);
+        animation: core-breathe 4s ease-in-out infinite;
+      }
+      .scanbar {
+        width: 80%;
+      }
+      .scanbar .mem-bar {
+        height: 8px;
+      }
+      .icon-cell {
+        display: grid;
+        place-items: center;
+        gap: 8px;
+        padding: 18px 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        background: var(--surface);
+        font: 500 10.5px var(--font-mono);
+        color: var(--muted);
+      }
+      .icon-cell svg {
+        color: var(--text);
+      }
+      .scale div {
+        display: flex;
+        align-items: end;
+        gap: 10px;
+      }
+      .scale i {
+        display: block;
+        background: var(--ember-soft);
+        border: 1px solid rgba(252, 211, 77, 0.35);
+      }
+
+      @keyframes core-breathe {
+        0%,
+        100% {
+          opacity: 0.75;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 1;
+          transform: scale(1.06);
+        }
+      }
+      @keyframes char-in {
+        to {
+          opacity: 1;
+          transform: none;
+          filter: none;
+        }
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(18px);
+          filter: blur(4px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+          filter: none;
+        }
+      }
+      @keyframes beam-x {
+        0% {
+          transform: translateX(-100%);
+        }
+        100% {
+          transform: translateX(100%);
+        }
+      }
+      @keyframes beam-y {
+        0% {
+          transform: translateY(-100%);
+        }
+        100% {
+          transform: translateY(100%);
+        }
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes blink {
+        50% {
+          opacity: 0.2;
+        }
+      }
+      @keyframes scan {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(250%);
+        }
+      }
+      @media (max-width: 900px) {
+        .g3,
+        .g4,
+        .g6,
+        .principles {
+          grid-template-columns: 1fr 1fr;
+        }
+        .sec-head,
+        .type-row {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+      /* Fig. 08-09: Uso em tempo real, marca e janela (as in apps/web + apps/desktop) */
+      .u-tabs {
+        display: inline-flex;
+        gap: 6px;
+        padding: 4px;
+        border: 1px solid var(--line);
+        border-radius: 99px;
+      }
+      .u-tabs button {
+        border: 0;
+        background: transparent;
+        padding: 6px 14px;
+        border-radius: 99px;
+        font:
+          500 12px Inter,
+          sans-serif;
+        color: var(--muted);
+      }
+      .u-tabs button.on {
+        background: var(--surface-2);
+        color: var(--text);
+        box-shadow: inset 0 0 0 1px var(--line-2);
+      }
+      .u-tile {
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: linear-gradient(180deg, var(--surface-2), var(--surface));
+        padding: 18px 18px 12px;
+      }
+      .u-num {
+        font:
+          500 44px/1 "Space Grotesk",
+          sans-serif;
+        letter-spacing: -0.04em;
+        margin-top: 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .u-num small {
+        font-size: 18px;
+        color: var(--muted);
+      }
+      .u-detail {
+        font:
+          400 11.5px "Geist Mono",
+          monospace;
+        color: var(--muted);
+      }
+      .u-spark {
+        height: 64px;
+        margin-top: 10px;
+      }
+      .u-spark svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .u-spark path.l {
+        fill: none;
+        stroke-width: 2;
+        vector-effect: non-scaling-stroke;
+        stroke-linejoin: round;
+      }
+      .u-win {
+        border: 1px solid var(--line-2);
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--bg);
+      }
+      .u-bar {
+        height: 40px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding-left: 16px;
+        border-bottom: 1px solid var(--line);
+        font:
+          600 13px "Space Grotesk",
+          sans-serif;
+      }
+      .u-ctl {
+        margin-left: auto;
+        display: flex;
+        height: 100%;
+      }
+      .u-ctl span {
+        width: 46px;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+        font:
+          400 13px Inter,
+          sans-serif;
+      }
+      .u-ctl span:last-child:hover {
+        background: #c42b1c;
+        color: #fff;
+      }
+      .u-drag {
+        font:
+          500 10px "Geist Mono",
+          monospace;
+        color: var(--dim);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute">
+      <defs>
+        <linearGradient id="grad" x1="0" x2="1">
+          <stop offset="0" stop-color="#3fd8ff" />
+          <stop offset="1" stop-color="#fcd34d" />
+        </linearGradient>
+      </defs>
+    </svg>
+    <nav>
+      <b><i></i>Reator · DS</b><a href="#conceito">Conceito</a><a href="#cores">Cores</a
+      ><a href="#tipo">Tipografia</a><a href="#forma">Forma</a><a href="#componentes">Componentes</a
+      ><a href="#estados">Estados</a><a href="#motion">Movimento</a><a href="#uso">Uso</a
+      ><a href="#marca">Marca</a><a href="#icones">Ícones</a>
+    </nav>
+    <main>
+      <section class="hero" id="conceito">
+        <span class="label">Design system 01 · LLM Local</span>
+        <h1>Reator<span>.</span></h1>
+        <p>
+          Cada runtime é um núcleo de energia. Quando liga, ele aquece: o halo respira, um feixe
+          percorre a borda e o anel mostra quanto da máquina os modelos estão ocupando. Desligado,
+          ele esfria e volta ao grafite. O usuário lê o estado pela temperatura antes de ler
+          qualquer texto.
+        </p>
+        <div class="principles">
+          <div class="card">
+            <span class="label">01</span>
+            <h3>Temperatura = estado</h3>
+            <p>
+              Amarelo para "em uso", ciano para "refrigeração" (memória), grafite para "frio". Nunca
+              cor só decorativa.
+            </p>
+          </div>
+          <div class="card">
+            <span class="label">02</span>
+            <h3>O anel é a verdade</h3>
+            <p>
+              O anel de cada núcleo mede a memória das instâncias carregadas sobre a RAM total. Tudo
+              o mais é detalhe.
+            </p>
+          </div>
+          <div class="card">
+            <span class="label">03</span>
+            <h3>Movimento só com motivo</h3>
+            <p>
+              Halo e feixe só existem quando o runtime está ligado; giro só enquanto liga/desliga.
+              Parado = nada se mexe.
+            </p>
+          </div>
+        </div>
+        <p class="note">
+          Mistura das referências: halo pulsante (Core) · feixes nas bordas e grid (Canvas) · tabela
+          com faixa de cor (Dashboard list) · cards em bento (Cool dashboard) · título revelado por
+          letra e ticker (Animation clean).
+        </p>
+      </section>
+
+      <section id="cores">
+        <div class="sec-head">
+          <div>
+            <span class="label">Fig. 01</span>
+            <h2>Cores & superfícies</h2>
+          </div>
+          <p>
+            Grafite em três camadas e duas temperaturas. O degradê ciano → amarelo só aparece em
+            medidores de memória.
+          </p>
+        </div>
+        <div class="grid g6" id="swatches"></div>
+        <div class="grid g4" style="margin-top: 14px" id="states-sw"></div>
+      </section>
+
+      <section id="tipo">
+        <div class="sec-head">
+          <div>
+            <span class="label">Fig. 02</span>
+            <h2>Tipografia</h2>
+          </div>
+          <p>
+            Space Grotesk para números e títulos (tem cara de instrumento), Inter para leitura,
+            Geist Mono para tudo que é dado técnico: caminhos, ids, quantização, horários.
+          </p>
+        </div>
+        <div class="type-row">
+          <span class="label">Display · Space Grotesk 500<br />72 / .9 / −4.5%</span>
+          <div style="font: 500 72px/0.9 &quot;Space Grotesk&quot;; letter-spacing: -0.045em">
+            5.2 GB
+          </div>
+        </div>
+        <div class="type-row">
+          <span class="label">Título · Space Grotesk 500<br />28 / 1.1 / −2%</span>
+          <div style="font: 500 28px/1.1 &quot;Space Grotesk&quot;; letter-spacing: -0.02em">
+            Seus modelos, sob controle.
+          </div>
+        </div>
+        <div class="type-row">
+          <span class="label">Corpo · Inter 400<br />14 / 1.6</span>
+          <div style="color: var(--muted); max-width: 520px">
+            O Ollama terminou de carregar o qwen3:8b. O modelo fica na memória até você
+            descarregá-lo ou desligar o runtime.
+          </div>
+        </div>
+        <div class="type-row">
+          <span class="label">Dado · Geist Mono 500<br />13</span>
+          <div style="font: 500 13px &quot;Geist Mono&quot;">qwen3:8b · Q4_K_M · 8.2B · 4.9 GB</div>
+        </div>
+        <div class="type-row">
+          <span class="label">Rótulo · Geist Mono 500<br />10.5 / +14% / caixa alta</span>
+          <div class="label">Na memória</div>
+        </div>
+      </section>
+
+      <section id="forma">
+        <div class="sec-head">
+          <div>
+            <span class="label">Fig. 03</span>
+            <h2>Forma, espaço & profundidade</h2>
+          </div>
+          <p>
+            Cantos médios (núcleos não são pílulas nem tijolos). Espaçamento em múltiplos de 4.
+            Profundidade vem de luz, não de sombra preta.
+          </p>
+        </div>
+        <div class="grid g3">
+          <div class="card scale">
+            <span class="label">Raio</span>
+            <div style="margin-top: 16px">
+              <i style="width: 44px; height: 44px; border-radius: 6px"></i
+              ><i style="width: 44px; height: 44px; border-radius: 12px"></i
+              ><i style="width: 44px; height: 44px; border-radius: 20px"></i
+              ><i style="width: 64px; height: 30px; border-radius: 99px"></i>
+            </div>
+            <p class="note">6 · 12 · 20 · pílula (botões, chips, badges)</p>
+          </div>
+          <div class="card scale">
+            <span class="label">Espaço</span>
+            <div style="margin-top: 16px">
+              <i style="width: 4px; height: 4px"></i><i style="width: 8px; height: 8px"></i
+              ><i style="width: 12px; height: 12px"></i><i style="width: 16px; height: 16px"></i
+              ><i style="width: 24px; height: 24px"></i><i style="width: 32px; height: 32px"></i
+              ><i style="width: 48px; height: 48px"></i>
+            </div>
+            <p class="note">4 · 8 · 12 · 16 · 24 · 32 · 48</p>
+          </div>
+          <div class="card">
+            <span class="label">Luz</span>
+            <div class="demo-area" style="justify-content: center"><div class="breathe"></div></div>
+            <p class="note">Halo = radial-gradient(amarelo 14%) · respira em 4 s</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="componentes">
+        <div class="sec-head">
+          <div>
+            <span class="label">Fig. 04</span>
+            <h2>Componentes</h2>
+          </div>
+          <p>
+            Os mesmos componentes do dashboard, com as mesmas regras. Botões e linhas abaixo são
+            interativos.
+          </p>
+        </div>
+        <div class="grid g2">
+          <div class="card">
+            <span class="label">Botões</span>
+            <div class="demo-area" style="margin-top: 16px">
+              <button class="btn primary" id="powerDemo"></button
+              ><button class="btn">Desligar</button><button class="btn primary" disabled></button
+              ><button class="btn sm"></button><button class="btn ghost">Cancelar</button>
+            </div>
+            <p class="note">
+              Primário = amarelo (ligar, carregar). Desabilitado perde a cor e não a forma.
+            </p>
+          </div>
+          <div class="card">
+            <span class="label">Badges de estado</span>
+            <div class="demo-area" style="margin-top: 16px" id="badges"></div>
+            <p class="note">Ponto pisca em estados transitórios; tracejado = ausente.</p>
+          </div>
+          <div class="card">
+            <span class="label">Filtros</span>
+            <div class="demo-area" style="margin-top: 16px">
+              <div class="chips">
+                <button class="chip on">Todos</button><button class="chip">Chat</button
+                ><button class="chip">Embedding</button><button class="chip">Na memória</button>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <span class="label">Medidor de memória</span>
+            <div class="demo-area" style="margin-top: 16px; gap: 28px">
+              <div class="mem">
+                <div class="mem-bar"><span style="width: 62%"></span></div>
+                <span class="mem-text">5.2 GB VRAM · 0 B RAM</span>
+              </div>
+              <div class="mem">
+                <div class="mem-bar busy"><span></span></div>
+                <span class="mem-text">carregando…</span>
+              </div>
+            </div>
+          </div>
+          <div class="card" style="grid-column: 1/-1">
+            <span class="label">Linha de modelo</span>
+            <div class="grid" style="margin-top: 16px" id="rowDemo"></div>
+          </div>
+          <div class="card">
+            <span class="label">Avisos (toast)</span>
+            <div class="grid" style="margin-top: 16px" id="toasts"></div>
+          </div>
+          <div class="card">
+            <span class="label">Evento (ticker)</span>
+            <div class="grid" style="margin-top: 16px; gap: 10px" id="events"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="estados">
+        <div class="sec-head">
+          <div>
+            <span class="label">Fig. 05</span>
+            <h2>Estados do núcleo</h2>
+          </div>
+          <p>Os seis estados do runtime, lado a lado. É o componente mais importante do sistema.</p>
+        </div>
+        <div class="grid g3" id="coreStates"></div>
+      </section>
+
+      <section id="motion" class="motion">
+        <div class="sec-head">
+          <div>
+            <span class="label">Fig. 06</span>
+            <h2>Movimento</h2>
+          </div>
+          <p>
+            Saída rápida, chegada suave (<code>cubic-bezier(.16,1,.3,1)</code>). Clique em um quadro
+            para repetir.
+          </p>
+        </div>
+        <div class="grid g3">
+          <div class="card" data-play="play-rise">
+            <span class="label">Entrada · rise</span>
+            <div class="stage"><div class="blob"></div></div>
+            <div class="spec">
+              translateY 18→0 · blur 4→0<br />.9 s · ease-out · escalonado 120 ms
+            </div>
+          </div>
+          <div class="card" data-play="play-chars">
+            <span class="label">Título · char reveal</span>
+            <div class="stage">
+              <div
+                id="chars"
+                style="font: 500 30px &quot;Space Grotesk&quot;; letter-spacing: -0.03em"
+              ></div>
+            </div>
+            <div class="spec">por caractere · atraso 28 ms<br />.9 s · blur 6→0</div>
+          </div>
+          <div class="card">
+            <span class="label">Ligado · feixe</span>
+            <div class="stage">
+              <span class="beam h show"></span><span class="beam v show"></span
+              ><span class="mem-text">borda superior + lateral</span>
+            </div>
+            <div class="spec">
+              amarelo 4.5 s · ciano 5.5 s (atraso 1.6 s)<br />infinito, só em running
+            </div>
+          </div>
+          <div class="card">
+            <span class="label">Ligado · halo</span>
+            <div class="stage"><div class="breathe"></div></div>
+            <div class="spec">
+              escala 1→1.06 · opacidade .75→1<br />4 s · ease-in-out · infinito
+            </div>
+          </div>
+          <div class="card">
+            <span class="label">Transição · giro</span>
+            <div class="stage">
+              <div class="core" data-s="starting">
+                <div class="gauge" style="width: 90px; height: 90px; margin: 0">
+                  <svg viewBox="0 0 170 170">
+                    <circle class="track" cx="85" cy="85" r="74" fill="none" stroke-width="5" />
+                    <circle class="spin" cx="85" cy="85" r="74" fill="none" stroke-width="8" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+            <div class="spec">arco âmbar · 1.4 s linear<br />enquanto starting/stopping</div>
+          </div>
+          <div class="card">
+            <span class="label">Carregando · scan</span>
+            <div class="stage">
+              <div class="scanbar">
+                <div class="mem-bar busy"><span></span></div>
+              </div>
+            </div>
+            <div class="spec">faixa âmbar varre a barra<br />1.2 s · até o modelo entrar</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="uso">
+        <div class="sec-head">
+          <div>
+            <span class="label">Fig. 08</span>
+            <h2>Uso em tempo real</h2>
+          </div>
+          <p>
+            Segunda aba do app. Um número grande por recurso, o detalhe em mono e uma linha só,
+            escala fixa 0–100%. Ciano para a máquina, amarelo para o agente (o runtime). Passar o
+            mouse mostra cursor e valor; sem legenda, porque o título já nomeia a série.
+          </p>
+        </div>
+        <div class="u-tabs">
+          <button>Controle</button><button class="on">Uso em tempo real</button>
+        </div>
+        <div class="grid g4" style="margin-top: 16px" id="usoTiles"></div>
+      </section>
+
+      <section id="marca">
+        <div class="sec-head">
+          <div>
+            <span class="label">Fig. 09</span>
+            <h2>Marca e janela</h2>
+          </div>
+          <p>
+            O ícone é o núcleo: anel de memória ciano → amarelo sobre grafite, com o centro amarelo
+            aceso. No desktop não há barra branca: a barra do app é a área de arrastar e os botões
+            nativos ficam em cinza #959BA4 sobre #07080A.
+          </p>
+        </div>
+        <div class="grid" style="grid-template-columns: 220px 1fr; gap: 16px; align-items: start">
+          <div class="card" style="display: grid; place-items: center; gap: 14px">
+            <div style="width: 128px">
+              <svg
+                style="width: 100%; display: block"
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 256 256"
+              >
+                <defs>
+                  <linearGradient id="ic-mem" x1="0" y1="1" x2="1" y2="0">
+                    <stop offset="0" stop-color="#3fd8ff" />
+                    <stop offset="1" stop-color="#fcd34d" />
+                  </linearGradient>
+                  <radialGradient id="ic-glow">
+                    <stop offset="0" stop-color="#fcd34d" stop-opacity=".45" />
+                    <stop offset="1" stop-color="#fcd34d" stop-opacity="0" />
+                  </radialGradient>
+                  <linearGradient id="ic-bg" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#14171c" />
+                    <stop offset="1" stop-color="#07080a" />
+                  </linearGradient>
+                </defs>
+                <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#ic-bg)" />
+                <rect
+                  x="8.5"
+                  y="8.5"
+                  width="239"
+                  height="239"
+                  rx="55.5"
+                  fill="none"
+                  stroke="#ffffff"
+                  stroke-opacity=".1"
+                />
+                <circle cx="128" cy="128" r="86" fill="url(#ic-glow)" />
+                <circle
+                  cx="128"
+                  cy="128"
+                  r="70"
+                  fill="none"
+                  stroke="#ffffff"
+                  stroke-opacity=".12"
+                  stroke-width="14"
+                />
+                <circle
+                  cx="128"
+                  cy="128"
+                  r="70"
+                  fill="none"
+                  stroke="url(#ic-mem)"
+                  stroke-width="14"
+                  stroke-linecap="round"
+                  stroke-dasharray="330 440"
+                  transform="rotate(-90 128 128)"
+                />
+                <circle cx="128" cy="128" r="26" fill="#fcd34d" />
+              </svg>
+            </div>
+            <div style="display: flex; gap: 12px; align-items: end">
+              <div style="width: 48px">
+                <svg
+                  style="width: 100%; display: block"
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 256 256"
+                >
+                  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#ic-bg)" />
+                  <rect
+                    x="8.5"
+                    y="8.5"
+                    width="239"
+                    height="239"
+                    rx="55.5"
+                    fill="none"
+                    stroke="#ffffff"
+                    stroke-opacity=".1"
+                  />
+                  <circle cx="128" cy="128" r="86" fill="url(#ic-glow)" />
+                  <circle
+                    cx="128"
+                    cy="128"
+                    r="70"
+                    fill="none"
+                    stroke="#ffffff"
+                    stroke-opacity=".12"
+                    stroke-width="14"
+                  />
+                  <circle
+                    cx="128"
+                    cy="128"
+                    r="70"
+                    fill="none"
+                    stroke="url(#ic-mem)"
+                    stroke-width="14"
+                    stroke-linecap="round"
+                    stroke-dasharray="330 440"
+                    transform="rotate(-90 128 128)"
+                  />
+                  <circle cx="128" cy="128" r="26" fill="#fcd34d" />
+                </svg>
+              </div>
+              <div style="width: 32px">
+                <svg
+                  style="width: 100%; display: block"
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 256 256"
+                >
+                  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#ic-bg)" />
+                  <rect
+                    x="8.5"
+                    y="8.5"
+                    width="239"
+                    height="239"
+                    rx="55.5"
+                    fill="none"
+                    stroke="#ffffff"
+                    stroke-opacity=".1"
+                  />
+                  <circle cx="128" cy="128" r="86" fill="url(#ic-glow)" />
+                  <circle
+                    cx="128"
+                    cy="128"
+                    r="70"
+                    fill="none"
+                    stroke="#ffffff"
+                    stroke-opacity=".12"
+                    stroke-width="14"
+                  />
+                  <circle
+                    cx="128"
+                    cy="128"
+                    r="70"
+                    fill="none"
+                    stroke="url(#ic-mem)"
+                    stroke-width="14"
+                    stroke-linecap="round"
+                    stroke-dasharray="330 440"
+                    transform="rotate(-90 128 128)"
+                  />
+                  <circle cx="128" cy="128" r="26" fill="#fcd34d" />
+                </svg>
+              </div>
+              <div style="width: 16px">
+                <svg
+                  style="width: 100%; display: block"
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 256 256"
+                >
+                  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#ic-bg)" />
+                  <rect
+                    x="8.5"
+                    y="8.5"
+                    width="239"
+                    height="239"
+                    rx="55.5"
+                    fill="none"
+                    stroke="#ffffff"
+                    stroke-opacity=".1"
+                  />
+                  <circle cx="128" cy="128" r="86" fill="url(#ic-glow)" />
+                  <circle
+                    cx="128"
+                    cy="128"
+                    r="70"
+                    fill="none"
+                    stroke="#ffffff"
+                    stroke-opacity=".12"
+                    stroke-width="14"
+                  />
+                  <circle
+                    cx="128"
+                    cy="128"
+                    r="70"
+                    fill="none"
+                    stroke="url(#ic-mem)"
+                    stroke-width="14"
+                    stroke-linecap="round"
+                    stroke-dasharray="330 440"
+                    transform="rotate(-90 128 128)"
+                  />
+                  <circle cx="128" cy="128" r="26" fill="#fcd34d" />
+                </svg>
+              </div>
+            </div>
+            <span class="label">icon.svg · .ico · .png</span>
+          </div>
+          <div class="u-win">
+            <div class="u-bar">
+              <span style="width: 18px"
+                ><svg
+                  style="width: 100%; display: block"
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 256 256"
+                >
+                  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#ic-bg)" />
+                  <rect
+                    x="8.5"
+                    y="8.5"
+                    width="239"
+                    height="239"
+                    rx="55.5"
+                    fill="none"
+                    stroke="#ffffff"
+                    stroke-opacity=".1"
+                  />
+                  <circle cx="128" cy="128" r="86" fill="url(#ic-glow)" />
+                  <circle
+                    cx="128"
+                    cy="128"
+                    r="70"
+                    fill="none"
+                    stroke="#ffffff"
+                    stroke-opacity=".12"
+                    stroke-width="14"
+                  />
+                  <circle
+                    cx="128"
+                    cy="128"
+                    r="70"
+                    fill="none"
+                    stroke="url(#ic-mem)"
+                    stroke-width="14"
+                    stroke-linecap="round"
+                    stroke-dasharray="330 440"
+                    transform="rotate(-90 128 128)"
+                  />
+                  <circle cx="128" cy="128" r="26" fill="#fcd34d" /></svg
+              ></span>
+              LLM Local
+              <span class="u-drag">← área de arrastar →</span>
+              <span class="u-ctl"><span>─</span><span>▢</span><span>✕</span></span>
+            </div>
+            <div style="padding: 28px; color: var(--muted); font-size: 13px; line-height: 1.7">
+              <code>titleBarStyle: "hidden"</code> ·
+              <code>titleBarOverlay: #07080A / #959BA4, 40 px</code><br />
+              <code>backgroundColor: #07080A</code> (sem flash branco) · mínimo 900 × 600 · abre só
+              quando pronta.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="icones" style="border: 0">
+        <div class="sec-head">
+          <div>
+            <span class="label">Fig. 07</span>
+            <h2>Iconografia</h2>
+          </div>
+          <p>
+            Traço 1.7, cantos arredondados, 24 px de grade. Sempre acompanhados de texto em ações.
+          </p>
+        </div>
+        <div class="grid g6" id="icons"></div>
+      </section>
+    </main>
+    <script src="../shared/icons.js"></script>
+    <script src="../shared/mock.js"></script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+
+      // Fig. 08: live-looking sparklines (random walk, demo only).
+      const usoDefs = [
+        ["CPU", "12 núcleos", 18, "#3fd8ff"],
+        ["RAM", "11 GB de 16 GB", 70, "#3fd8ff"],
+        ["GPU", "AMD Radeon RX 7600", 35, "#3fd8ff"],
+        ["Ollama · CPU", "agente local", 22, "#fcd34d"],
+      ].map(([t, d, v, c]) => ({ t, d, c, vals: Array.from({ length: 60 }, () => v) }));
+      function drawUso() {
+        $("usoTiles").innerHTML = usoDefs
+          .map((u) => {
+            const n = u.vals.length;
+            const pts = u.vals
+              .map(
+                (v, i) =>
+                  `${i ? "L" : "M"}${((i / (n - 1)) * 300).toFixed(1)},${(62 - v * 0.6).toFixed(1)}`,
+              )
+              .join("");
+            return `<div class="u-tile"><span class="label">${u.t}</span><div class="u-num">${Math.round(u.vals[n - 1])}<small>%</small></div><div class="u-detail">${u.d}</div><div class="u-spark"><svg viewBox="0 0 300 64" preserveAspectRatio="none"><path d="${pts}L300,64L0,64Z" fill="${u.c}" fill-opacity=".1"/><path class="l" stroke="${u.c}" d="${pts}"/></svg></div></div>`;
+          })
+          .join("");
+      }
+      setInterval(() => {
+        for (const u of usoDefs) {
+          const last = u.vals[u.vals.length - 1];
+          u.vals = [
+            ...u.vals.slice(1),
+            Math.max(2, Math.min(98, last + (Math.random() - 0.5) * 14)),
+          ];
+        }
+        drawUso();
+      }, 1500);
+      drawUso();
+      const sw = [
+        ["Fundo", "--bg", "#07080A"],
+        ["Superfície", "--surface", "#0D0F12"],
+        ["Superfície 2", "--surface-2", "#12151A"],
+        ["Amarelo", "--ember", "#fcd34d"],
+        ["Refrigeração", "--coolant", "#3FD8FF"],
+        ["Texto", "--text", "#E8EAED"],
+      ];
+      $("swatches").innerHTML = sw
+        .map(
+          ([n, v, h]) =>
+            `<div class="swatch"><div style="background:var(${v})"></div><p><b>${n}</b>${v}<br>${h}</p></div>`,
+        )
+        .join("");
+      const st = [
+        ["Ligado", "--ok", "#4ADE80"],
+        ["Transição", "--warn", "#fcd34d"],
+        ["Erro", "--err", "#FF4D5E"],
+        ["Memória", "", "ciano → amarelo"],
+      ];
+      $("states-sw").innerHTML = st
+        .map(
+          ([n, v, h]) =>
+            `<div class="swatch"><div style="background:${v ? `var(${v})` : "linear-gradient(90deg,var(--coolant),var(--ember))"};height:40px"></div><p><b>${n}</b>${v || "gradiente"} · ${h}</p></div>`,
+        )
+        .join("");
+
+      document.querySelectorAll(".btn").forEach((b) => {
+        if (!b.textContent.trim())
+          b.innerHTML = b.classList.contains("sm")
+            ? `${icon("load", 14)}Carregar`
+            : `${icon("power", 15)}Ligar`;
+      });
+      $("powerDemo").onclick = (e) => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        b.innerHTML = `${icon("power", 15)}Ligando…`;
+        setTimeout(() => {
+          b.disabled = false;
+          b.innerHTML = `${icon("power", 15)}Ligar`;
+        }, 1800);
+      };
+      const states = ["running", "starting", "stopping", "stopped", "error", "not_installed"];
+      $("badges").innerHTML = states
+        .map((s) => `<span class="badge" data-s="${s}">${STATE_LABEL[s]}</span>`)
+        .join("");
+      document
+        .querySelectorAll(".chip")
+        .forEach(
+          (c) =>
+            (c.onclick = () =>
+              document.querySelectorAll(".chip").forEach((x) => x.classList.toggle("on", x === c))),
+        );
+
+      function rowDemo(loaded, busy) {
+        return `<div class="row" ${loaded ? "data-loaded" : ""}><div><div class="m-id">${loaded ? "qwen3:8b" : "nomic-embed-text:latest"}</div><div class="m-rt">Ollama · ${loaded ? "Q4_K_M · 4.9 GB" : "F16 · 262 MB"}</div></div>
+      <span class="kind">${icon(loaded ? "chat" : "vector", 14)}${loaded ? "Chat" : "Embedding"}</span>
+      <div class="mem"><div class="mem-bar ${busy ? "busy" : ""}"><span style="width:${loaded ? 62 : 0}%"></span></div><span class="mem-text">${busy ? "carregando…" : loaded ? "5.2 GB VRAM · 0 B RAM" : "fora da memória"}</span></div>
+      ${loaded ? `<button class="btn sm">${icon("unload", 14)}Descarregar</button>` : `<button class="btn sm primary" data-demo>${icon("load", 14)}Carregar</button>`}</div>`;
+      }
+      const drawRows = (busy) => {
+        $("rowDemo").innerHTML = rowDemo(true) + rowDemo(false, busy);
+        const b = document.querySelector("[data-demo]");
+        if (b)
+          b.onclick = () => {
+            drawRows(true);
+            setTimeout(() => drawRows(false), 2200);
+          };
+      };
+      drawRows(false);
+
+      $("toasts").innerHTML = [
+        ["error", "Falha ao ligar (LM Studio): Timed out waiting for LM Studio daemon to start."],
+        ["warning", "Ollama parou inesperadamente."],
+        ["info", "qwen3:8b carregado · 5.2 GB"],
+      ]
+        .map(
+          ([l, m]) =>
+            `<div class="toast" data-l="${l}">${icon(l === "info" ? "check" : "alert", 18)}<span>${m}</span><button>${icon("x", 16)}</button></div>`,
+        )
+        .join("");
+      $("events").innerHTML = [
+        ["var(--ok)", "Ollama ligado"],
+        ["var(--warn)", "carregando qwen3:8b"],
+        ["var(--ember)", "qwen3:8b carregado · 5.2 GB"],
+        ["var(--err)", "LM Studio em erro"],
+      ]
+        .map(
+          ([c, t], i) =>
+            `<span class="ev"><i style="--c:${c}"></i><time>12:15:5${i}</time>${t}</span>`,
+        )
+        .join("");
+
+      const CIRC = 2 * Math.PI * 74;
+      const coreData = {
+        running: [0.33, "5.2 GB", "1 na memória"],
+        starting: [0, "0 GB", "ligando"],
+        stopping: [0.33, "5.2 GB", "desligando"],
+        stopped: [0, "0 GB", "frio"],
+        error: [0, "—", "erro"],
+        not_installed: [0, "", "ausente"],
+      };
+      $("coreStates").innerHTML = states
+        .map((s) => {
+          const [f, v, sub] = coreData[s];
+          return `<div class="card core" data-s="${s}"><span class="beam h"></span><span class="beam v"></span>
+    <span class="badge" data-s="${s}">${STATE_LABEL[s]}</span>
+    <div class="gauge"><div class="halo"></div><svg viewBox="0 0 170 170"><circle class="ticks" cx="85" cy="85" r="82" fill="none" stroke-width="5"/><circle class="track" cx="85" cy="85" r="74" fill="none" stroke-width="3"/><circle class="arc" cx="85" cy="85" r="74" fill="none" stroke-width="6" stroke-dasharray="${CIRC}" stroke-dashoffset="${CIRC * (1 - f)}"/><circle class="spin" cx="85" cy="85" r="74" fill="none" stroke-width="6"/></svg>
+    <div class="gauge-center">${s === "not_installed" ? icon("box", 24) : `<b>${v}</b>`}<span style="display:block;margin-top:4px">${sub}</span></div></div></div>`;
+        })
+        .join("");
+
+      $("chars").innerHTML = [..."Ligado."]
+        .map((c, i) => `<span class="char" style="animation-delay:${i * 28}ms">${c}</span>`)
+        .join("");
+      const play = (card) => {
+        const cls = card.dataset.play;
+        card.classList.remove(cls);
+        void card.offsetWidth;
+        card.classList.add(cls);
+      };
+      document.querySelectorAll("[data-play]").forEach((c) => {
+        c.style.cursor = "pointer";
+        c.onclick = () => play(c);
+        play(c);
+      });
+      $("icons").innerHTML = Object.keys(ICONS)
+        .map((n) => `<div class="icon-cell">${icon(n, 22)}${n}</div>`)
+        .join("");
+    </script>
+  </body>
+</html>

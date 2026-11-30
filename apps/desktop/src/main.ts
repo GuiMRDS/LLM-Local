@@ -50,14 +50,31 @@ async function ensureDaemon(): Promise<void> {
   throw new Error(daemonLog.trim() || "O daemon não respondeu em 15s.");
 }
 
+const ICON = path.resolve(
+  __dirname,
+  "..",
+  "assets",
+  process.platform === "win32" ? "icon.ico" : "icon.png",
+);
+
 function createWindow() {
+  // Reator look: graphite window, no white flash, title bar drawn by the UI itself
+  // (its top bar is the drag region) with the native buttons tinted to match.
   const win = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: 1320,
+    height: 860,
+    minWidth: 900,
+    minHeight: 600,
     title: "LLM Local",
+    icon: ICON,
+    show: false,
+    backgroundColor: "#07080a",
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#07080a", symbolColor: "#959ba4", height: 40 },
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
+  win.once("ready-to-show", () => win.show());
   // External links open in the real browser, never inside the shell.
   win.webContents.setWindowOpenHandler(({ url }) => {
     // Only hand web links to the OS browser (Electron security guide: no untrusted schemes).
@@ -67,7 +84,7 @@ function createWindow() {
   win.webContents.on("will-navigate", (e, url) => {
     if (new URL(url).origin !== new URL(URL_BASE).origin) e.preventDefault();
   });
-  void win.loadURL(URL_BASE);
+  void win.loadURL(`${URL_BASE}/?shell=desktop`);
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -80,6 +97,9 @@ if (!app.requestSingleInstanceLock()) {
       win.focus();
     }
   });
+
+  // Own taskbar identity (otherwise Windows groups it under Electron's icon).
+  app.setAppUserModelId("local.llm-local");
 
   void app.whenReady().then(async () => {
     // The UI needs no camera, mic, notifications, etc.: deny every permission request.
