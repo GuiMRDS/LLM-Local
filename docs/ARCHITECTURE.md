@@ -19,8 +19,17 @@ flowchart LR
   end
 
   R --> SUP
+  R --> MM
+  R --> AL
 
   subgraph Core["packages/core"]
+    MM["MetricsMonitor<br/>(CPU, RAM, disk, network,<br/>GPU, per-Runtime processes)"]
+    MM --> MS{{"MetricsSource (seam)"}}
+    MS --> WS["Windows: one PowerShell/CIM loop"]
+    MS --> NS["elsewhere: Node os"]
+    AL["ActivityLog<br/>(diffs Snapshots, timings,<br/>activity.json)"]
+    SUP -. snapshots .-> AL
+    MM -. busy time .-> AL
     SUP["RuntimeSupervisor<br/>(polling, state machine,<br/>action locks, events, cache)"]
     SUP --> P{{"RuntimeProvider (seam)"}}
     P --> OA[OllamaProvider]
@@ -36,7 +45,7 @@ flowchart LR
   LA -->|lms server/load/unload| LM
 ```
 
-`packages/shared` holds the zod schemas (Snapshot, Action, Notice) used by both the Daemon and the web UI.
+`packages/shared` holds the zod schemas (Snapshot, Action, Notice, Metrics, ActivityEvent) used by both the Daemon and the web UI.
 
 ## Modules
 
@@ -95,13 +104,45 @@ interface RuntimeSupervisor {
 
 Hidden inside: detection every 30 s; status polling 2 s (running) / 5 s (otherwise); the state machine (`not_installed`, `stopped`, `starting`, `running`, `stopping`, `error`); one Action at a time per Runtime (`Conflict` → HTTP 409); `load`/`unload` refused when not running; refreshing models after transitions and Actions; merging offline model lists with the last full list (cache file); emitting a new Snapshot only when something changed; turning unexpected stops and failed Actions into Notices; isolating Provider exceptions.
 
+### `MetricsMonitor` (`packages/core/src/metrics.ts`)
+
+```ts
+interface MetricsMonitor {
+  start(): void;
+  stop(): void;
+  latest(): Metrics | null;
+  subscribe(listener: (m: Metrics) => void): () => void;
+}
+```
+
+Fed by a `MetricsSource` seam: on Windows one long-lived PowerShell loop over `Win32_PerfFormattedData_*` CIM classes (ADR-0005), elsewhere Node's `os`. Each sample carries Task Manager level detail (CPU %, speed, cores, processes, threads, handles, uptime; RAM used, committed, cached; disk active time and throughput; network send/receive; GPU busiest engine, dedicated and shared VRAM) and a `RuntimeUsage` per Runtime: its processes' CPU share, private memory, GPU and VRAM. Child processes count for their parent's Runtime (Ollama runs models in `llama-server.exe`). Unknown values are `null`.
+
+### `ActivityLog` (`packages/core/src/activity.ts`)
+
+```ts
+interface ActivityLog {
+  start(): Promise<void>; // loads activity.json
+  observe(runtimes: RuntimeView[]): void; // every Snapshot
+  observeUsage(usage: RuntimeUsage[]): void; // every Metrics sample
+  list(): ActivityEvent[]; // newest first
+  clear(): void;
+  subscribe(listener: (events: ActivityEvent[]) => void): () => void;
+  flush(): Promise<void>;
+}
+```
+
+Turns consecutive Snapshots into `ActivityEvent`s ("Ollama ligado", "qwen3:8b carregado · 5.2 GB", "… saiu da memória") with the model's details and durations: start-up time, load time, time in memory, time switched on, and busy time while loaded (Runtime processes above 10% GPU or 20% CPU). Keeps the newest 200 in `%LOCALAPPDATA%\llm-local\activity.json` with a `lastId` so ids never go back (ADR-0004).
+
 ### Daemon (`apps/daemon`)
 
-`buildServer({ supervisor, webDir })` → Fastify instance, bound to `127.0.0.1:4317`.
+`buildServer({ supervisor, metrics, activity, webDir, port })` → Fastify instance, bound to `127.0.0.1:4317`. `main.ts` takes the activity baseline after the Supervisor's first detection, then feeds it every Snapshot and Metrics sample.
 
 - `GET /api/health` → `{ app: "llm-local", version }`
 - `GET /api/snapshot` → `Snapshot`
-- `GET /api/events` → SSE: `snapshot` events (whole Snapshot, it's small) and `notice` events. First event is always the current Snapshot.
+- `GET /api/metrics` → latest `Metrics` (or `null` before the first sample)
+- `GET /api/activity` → `ActivityEvent[]`, newest first
+- `POST /api/activity/clear` → forgets the history
+- `GET /api/events` → SSE: `snapshot` (whole Snapshot, it's small), `notice`, `metrics` (every sample, ~2.5 s) and `activity` (the whole list after every change). On connect it sends the current Snapshot, the history and the latest Metrics.
 - `POST /api/actions` with an `Action` body (`{ kind, runtimeId, modelId? }`). It waits for the Action to finish. Errors: 404 not_found, 409 conflict, 422 not_allowed, 502 action_failed. Model ids go in the body because LM Studio keys contain `/`.
 - `/*` → `apps/web/dist`
 
@@ -111,22 +152,33 @@ Timeouts: Ollama start 90 s (cold start does GPU discovery before opening its po
 
 ### Web UI (`apps/web`)
 
-- `api/client.ts`: typed calls to the Daemon (relative URLs).
-- `hooks/useDashboard.ts`: subscribes to `/api/events`, exposes `{ snapshot, notices, connected, perform }`. All logic lives here.
-- `components/*`: presentational only (props in, callbacks out). These are what gets replaced by your design.
+Logic (no JSX, tested):
+
+- `api/daemon-client.ts`: the only way to reach the Daemon (EventSource + JSON POSTs, zod-validated). Swapped for a fake in tests.
+- `hooks/useDashboard.ts`: exposes `{ snapshot, connected, notices, events, metrics, perform, dismissNotice, clearActivity }`; keeps ~6 min of Metrics.
+- `logic/present.ts` (labels, which buttons are enabled, bytes), `logic/performance.ts` (the Desempenho view model: resources, 60 s series, scales, stats), `logic/history.ts` (durations, event details, usage per model, days).
+
+Visual (props in, callbacks out; the Reator DS in `styles.css`):
+
+- `DashboardView` (top bar, tabs, full-screen layout), `RuntimeCard`, `Gauge`, `ModelRow`, `ActivityMenu`, `PerformanceView` + `PerfChart`, `HistoryView`, `NoticeList`, `Icon`.
+
+Each tab fits the viewport (no page scroll) from ~900×600 up; long lists scroll inside their panel; below that the page scrolls normally. Text tokens meet WCAG AA contrast.
 
 ### Desktop (`apps/desktop`)
 
-`main.ts`: `GET /api/health`; if it's our Daemon, adopt it; otherwise spawn the bundled Daemon (`ELECTRON_RUN_AS_NODE`) and wait for health; open a `BrowserWindow` on `http://127.0.0.1:4317`. On quit, kill the Daemon only if it spawned it.
+`main.ts`: `GET /api/health`; if it's our Daemon, adopt it; otherwise spawn the bundled Daemon (`ELECTRON_RUN_AS_NODE`) and wait for health; open a `BrowserWindow` on `http://127.0.0.1:4317/?shell=desktop`. On quit, kill the Daemon only if it spawned it (Runtimes are spawned detached and keep running).
+
+The window uses the Reator look: `assets/icon.ico|png|svg`, graphite background (no white flash), hidden title bar with tinted native buttons (`titleBarOverlay`); with `?shell=desktop` the UI makes its top bar the drag region. Sandbox, context isolation, no permissions, external links go to the OS browser.
 
 ## Repo layout
 
 ```
-apps/daemon     Fastify server, wires real Providers into the Supervisor
-apps/web        React + Vite UI
-apps/desktop    Electron shell
+apps/daemon     Fastify server, wires real Providers, Metrics and the ActivityLog
+apps/web        React + Vite UI (logic in api/hooks/logic, visual in components + styles.css)
+apps/desktop    Electron shell (+ assets/ icon)
 packages/shared zod schemas + types for the Daemon API
-packages/core   RuntimeProvider, Supervisor, adapters, CommandRunner
+packages/core   RuntimeProvider, Supervisor, adapters, CommandRunner, metrics, activity
+design/         Reator design system (plain HTML/CSS/JS, offline)
 ```
 
 ## Vertical slices
@@ -138,5 +190,9 @@ Each slice ends with something visible and tests at the interface of the modules
 3. **Ollama load/unload**: `keep_alive`, loaded instances with RAM/VRAM, buttons in UI. _(MVP done criterion met here, on web.)_
 4. **LM Studio**: read-only (HTTP + `.gguf` scan), then actions via `lms`.
 5. **Desktop**: Electron shell adopting/spawning the Daemon.
+6. **Reator UI**: the design system applied to the web (cores, model table), Reator icon and window on the desktop.
+7. **Metrics**: MetricsMonitor + Windows CIM loop, `metrics` SSE, the Desempenho tab (Task Manager structure in the Reator DS).
+8. **Activity history**: ActivityLog in the Daemon with durations and busy time, `activity` SSE, top-bar Atividade menu, Histórico tab with clear.
+9. **Full-screen layout + accessibility**: every tab fits the viewport, AA contrast tokens.
 
 Integration tests against the real Runtimes run only with `INTEGRATION=1`.
