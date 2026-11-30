@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Metrics } from "@llm-local/shared";
 import {
+  assignRuntimes,
   createMetricsMonitor,
+  emptySample,
   parseWindowsLine,
   runtimeOfProcess,
   type MetricsSource,
@@ -13,16 +15,6 @@ function fakeSource() {
   const source: MetricsSource = { start: (cb) => (emit = cb), stop: () => (emit = null) };
   return { source, push: (s: RawSample) => emit?.(s) };
 }
-
-const raw = (over: Partial<RawSample> = {}): RawSample => ({
-  cpuPercent: 12,
-  gpuPercent: 40,
-  gpuName: "AMD Radeon RX 7600",
-  vramUsedBytes: 5e9,
-  vramTotalBytes: 8.5e9,
-  processes: [],
-  ...over,
-});
 
 describe("metrics", () => {
   it("maps process names to runtimes", () => {
@@ -36,21 +28,68 @@ describe("metrics", () => {
     expect(runtimeOfProcess("chrome")).toBeNull();
   });
 
-  it("parses the Windows script line (single process comes as an object, not an array)", () => {
-    const one = parseWindowsLine(
-      '{"cpu":7,"gpu":131,"vramUsed":"2589908992","vramTotal":8573157376,"gpuName":"AMD Radeon RX 7600","procs":{"n":"ollama","c":25,"m":1024}}',
-    );
-    expect(one).toEqual({
-      cpuPercent: 7,
-      gpuPercent: 100,
+  it("attributes child processes to their parent's runtime (Ollama's llama-server)", () => {
+    expect(
+      assignRuntimes([
+        { name: "ollama", pid: 10, parentPid: 1 },
+        { name: "llama-server", pid: 11, parentPid: 10 },
+        { name: "llama-server", pid: 20, parentPid: 1 },
+        { name: "lms", pid: 30, parentPid: 1 },
+      ]),
+    ).toEqual(["ollama", "ollama", "llamacpp", "lmstudio"]);
+  });
+
+  it("parses the Windows script line (a single process comes as an object, not an array)", () => {
+    const line = JSON.stringify({
+      cpu: 7,
+      perf: 91,
+      cpuName: "AMD Ryzen 5 5600GT ",
+      baseMhz: 3600,
+      phys: 6,
+      nproc: 294,
+      threads: 5121,
+      uptime: 105683,
+      handles: 170750,
+      commit: 27e9,
+      commitLimit: 49e9,
+      cached: 3e9,
+      diskIdle: 97,
+      rd: 1000,
+      wr: 2000,
+      rx: 44032,
+      tx: 64473,
+      gpu: 131,
+      vramUsed: "2589908992",
+      vramShared: 2e8,
+      vramTotal: 8573157376,
       gpuName: "AMD Radeon RX 7600",
-      vramUsedBytes: 2589908992,
-      vramTotalBytes: 8573157376,
-      processes: [{ name: "ollama", cpuPercent: 25, memoryBytes: 1024 }],
+      procs: { n: "ollama", c: 25, m: 1024, g: 40, v: 5e9 },
     });
+    const s = parseWindowsLine(line)!;
+    expect(s).toMatchObject({
+      cpuPercent: 7,
+      cpuName: "AMD Ryzen 5 5600GT",
+      physicalCores: 6,
+      baseGhz: 3.6,
+      processCount: 294,
+      handles: 170750,
+      uptimeSeconds: 105683,
+      cachedBytes: 3e9,
+      diskPercent: 3,
+      netSendBps: 64473,
+      netReceiveBps: 44032,
+      gpuPercent: 100, // engines can add up past 100: clamped
+      vramUsedBytes: 2589908992,
+      gpuSharedBytes: 2e8,
+      processes: [
+        { name: "ollama", cpuPercent: 25, memoryBytes: 1024, gpuPercent: 40, vramBytes: 5e9 },
+      ],
+    });
+    expect(s.speedGhz).toBeCloseTo(3.276);
     expect(parseWindowsLine('{"cpu":3,"gpu":null,"procs":[]}')).toMatchObject({
       cpuPercent: 3,
       gpuPercent: null,
+      speedGhz: null,
       processes: [],
     });
     expect(parseWindowsLine("WARNING: something")).toBeNull();
@@ -69,28 +108,45 @@ describe("metrics", () => {
     mon.subscribe((m) => seen.push(m));
     mon.start();
     expect(mon.latest()).toBeNull();
-    f.push(
-      raw({
-        processes: [
-          { name: "ollama", cpuPercent: 100, memoryBytes: 1e9 },
-          { name: "ollama#1", cpuPercent: 60, memoryBytes: 5e8 },
-          { name: "chrome", cpuPercent: 300, memoryBytes: 9e9 },
-        ],
-      }),
-    );
-    expect(seen).toHaveLength(1);
-    expect(mon.latest()).toEqual({
-      at: "2026-01-01T00:00:00.000Z",
-      cpu: { percent: 12, cores: 4 },
-      ram: { totalBytes: 16e9, usedBytes: 10e9 },
-      gpu: { name: "AMD Radeon RX 7600", percent: 40, vramTotalBytes: 8.5e9, vramUsedBytes: 5e9 },
-      runtimes: [
-        { runtimeId: "ollama", processes: 2, cpuPercent: 40, memoryBytes: 1.5e9 },
-        { runtimeId: "lmstudio", processes: 0, cpuPercent: 0, memoryBytes: 0 },
+    f.push({
+      ...emptySample(),
+      cpuPercent: 12,
+      gpuPercent: 40,
+      vramUsedBytes: 5e9,
+      processes: [
+        { name: "ollama", cpuPercent: 100, memoryBytes: 1e9, gpuPercent: 30, vramBytes: 4e9 },
+        { name: "ollama#1", cpuPercent: 60, memoryBytes: 5e8, gpuPercent: null, vramBytes: null },
+        { name: "chrome", cpuPercent: 300, memoryBytes: 9e9, gpuPercent: 50, vramBytes: 1e9 },
       ],
     });
+    expect(seen).toHaveLength(1);
+    const m = mon.latest()!;
+    expect(m).toMatchObject({
+      at: "2026-01-01T00:00:00.000Z",
+      cpu: { percent: 12, cores: 4 },
+      ram: { totalBytes: 16e9, usedBytes: 10e9, cachedBytes: null },
+      gpu: { percent: 40, vramUsedBytes: 5e9 },
+    });
+    expect(m.runtimes).toEqual([
+      {
+        runtimeId: "ollama",
+        processes: 2,
+        cpuPercent: 40,
+        memoryBytes: 1.5e9,
+        gpuPercent: 30,
+        vramBytes: 4e9,
+      },
+      {
+        runtimeId: "lmstudio",
+        processes: 0,
+        cpuPercent: 0,
+        memoryBytes: 0,
+        gpuPercent: null,
+        vramBytes: null,
+      },
+    ]);
     mon.stop();
-    f.push(raw());
+    f.push(emptySample());
     expect(seen).toHaveLength(1);
   });
 });

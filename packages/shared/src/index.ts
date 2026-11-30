@@ -108,20 +108,45 @@ export const RuntimeUsage = z.object({
   processes: z.number(),
   /** 0..100 share of the whole CPU (all cores). */
   cpuPercent: z.number(),
+  /** Private working set of its processes. */
   memoryBytes: z.number(),
+  /** 0..100 busiest GPU engine used by its processes. */
+  gpuPercent: z.number().nullable(),
+  /** Dedicated GPU memory held by its processes. */
+  vramBytes: z.number().nullable(),
 });
 export type RuntimeUsage = z.infer<typeof RuntimeUsage>;
 
-/** One real-time sample of the machine. Fields are null when the OS doesn't expose them. */
+const n = z.number().nullable();
+
+/** One real-time sample of the machine (Task Manager style). Null = the OS didn't report it. */
 export const Metrics = z.object({
   at: z.string(),
-  cpu: z.object({ percent: z.number().nullable(), cores: z.number() }),
-  ram: z.object({ totalBytes: z.number(), usedBytes: z.number() }),
+  cpu: z.object({
+    percent: n,
+    /** Logical processors. */
+    cores: z.number(),
+    physicalCores: n,
+    name: z.string().nullable(),
+    speedGhz: n,
+    baseGhz: n,
+  }),
+  system: z.object({ processes: n, threads: n, handles: n, uptimeSeconds: n }),
+  ram: z.object({
+    totalBytes: z.number(),
+    usedBytes: z.number(),
+    committedBytes: n,
+    commitLimitBytes: n,
+    cachedBytes: n,
+  }),
+  disk: z.object({ percent: n, readBytesPerSec: n, writeBytesPerSec: n }),
+  network: z.object({ sendBytesPerSec: n, receiveBytesPerSec: n }),
   gpu: z.object({
     name: z.string().nullable(),
-    percent: z.number().nullable(),
-    vramTotalBytes: z.number().nullable(),
-    vramUsedBytes: z.number().nullable(),
+    percent: n,
+    vramTotalBytes: n,
+    vramUsedBytes: n,
+    sharedUsedBytes: n,
   }),
   runtimes: z.array(RuntimeUsage),
 });
