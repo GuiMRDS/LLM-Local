@@ -86,9 +86,18 @@ export function diffRuntimes(prev: RuntimeView[] | null, next: RuntimeView[]): A
 }
 
 /** Where the history survives restarts. */
+export interface ActivityState {
+  events: ActivityEvent[];
+  /**
+   * Highest id ever handed out. Kept apart from the events so ids never go back after
+   * "Limpar histórico" + restart (the UI's "seen up to" marker relies on that).
+   */
+  lastId: number;
+}
+
 export interface ActivityStore {
-  load(): Promise<ActivityEvent[]>;
-  save(events: ActivityEvent[]): Promise<void>;
+  load(): Promise<ActivityState>;
+  save(state: ActivityState): Promise<void>;
 }
 
 /** JSON file, e.g. %LOCALAPPDATA%\llm-local\activity.json. Written atomically (tmp + rename). */
@@ -96,20 +105,26 @@ export function createFileActivityStore(file: string): ActivityStore {
   return {
     async load() {
       try {
-        const data = JSON.parse(await readFile(file, "utf8")) as { events?: unknown } | null;
+        const data = JSON.parse(await readFile(file, "utf8")) as {
+          events?: unknown;
+          lastId?: unknown;
+        } | null;
         const list = Array.isArray(data?.events) ? data.events : [];
-        return list.flatMap((e) => {
+        const events = list.flatMap((e) => {
           const parsed = ActivityEvent.safeParse(e);
           return parsed.success ? [parsed.data] : [];
         });
+        // Older files have no lastId: the newest event's id is the best we know.
+        const saved = typeof data?.lastId === "number" ? data.lastId : 0;
+        return { events, lastId: Math.max(saved, ...events.map((e) => e.id), 0) };
       } catch {
-        return [];
+        return { events: [], lastId: 0 };
       }
     },
-    async save(events) {
+    async save(state) {
       await mkdir(path.dirname(file), { recursive: true });
       const tmp = `${file}.tmp`;
-      await writeFile(tmp, JSON.stringify({ events }, null, 1));
+      await writeFile(tmp, JSON.stringify(state, null, 1));
       await rename(tmp, file);
     },
   };
@@ -243,7 +258,8 @@ export function createActivityLog(opts: ActivityLogOptions = {}): ActivityLog {
     if (opts.store) {
       const store = opts.store;
       // Writes run one after another; a failed write doesn't block the next ones.
-      writing = writing.then(() => store.save(snapshot)).catch(() => {});
+      const lastId = seq;
+      writing = writing.then(() => store.save({ events: snapshot, lastId })).catch(() => {});
     }
     for (const l of listeners) {
       try {
@@ -256,8 +272,9 @@ export function createActivityLog(opts: ActivityLogOptions = {}): ActivityLog {
 
   return {
     async start() {
-      events = ((await opts.store?.load()) ?? []).slice(0, max);
-      seq = events.reduce((m, e) => Math.max(m, e.id), 0);
+      const saved = (await opts.store?.load()) ?? { events: [], lastId: 0 };
+      events = saved.events.slice(0, max);
+      seq = Math.max(saved.lastId, ...events.map((e) => e.id), 0);
     },
     observe(runtimes) {
       const t = now().getTime();

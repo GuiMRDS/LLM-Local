@@ -41,7 +41,10 @@ export function ActivityMenu({
   };
   const root = useRef<HTMLDivElement>(null);
   const last = events[0];
-  const unread = events.filter((e) => e.id > seenId).length;
+  // A "seen" marker beyond the newest id means the history was reset (file deleted):
+  // count from zero again instead of hiding new events forever.
+  const seen = last && seenId > last.id ? 0 : seenId;
+  const unread = events.filter((e) => e.id > seen).length;
 
   // Opening or closing the list counts as having seen everything in it.
   const lastId = last?.id ?? 0;

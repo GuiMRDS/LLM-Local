@@ -39,7 +39,7 @@ const loaded = () =>
 describe("activity", () => {
   let dir = "";
   afterEach(async () => {
-    if (dir) await rm(dir, { recursive: true, force: true });
+    if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 5 });
     dir = "";
   });
 
@@ -94,14 +94,15 @@ describe("activity", () => {
       [2, "Ollama desligado"],
       [1, "Ollama ligado"],
     ]);
+    await second.flush();
   });
 
   it("a missing or corrupt file starts empty; bad entries are skipped", async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), "llm-local-activity-"));
     const file = path.join(dir, "activity.json");
-    expect(await createFileActivityStore(file).load()).toEqual([]);
+    expect(await createFileActivityStore(file).load()).toEqual({ events: [], lastId: 0 });
     await writeFile(file, "{not json");
-    expect(await createFileActivityStore(file).load()).toEqual([]);
+    expect(await createFileActivityStore(file).load()).toEqual({ events: [], lastId: 0 });
     await writeFile(
       file,
       JSON.stringify({
@@ -111,7 +112,7 @@ describe("activity", () => {
         ],
       }),
     );
-    expect(await createFileActivityStore(file).load()).toHaveLength(1);
+    expect((await createFileActivityStore(file).load()).events).toHaveLength(1);
   });
 
   it("records how long things took: start-up, load, time in memory and busy time", () => {
@@ -188,7 +189,7 @@ describe("activity", () => {
     let t = Date.parse("2026-01-01T11:00:00Z");
     const log = createActivityLog({
       now: () => new Date(t),
-      store: { load: async () => saved, save: async () => {} },
+      store: { load: async () => ({ events: saved, lastId: 2 }), save: async () => {} },
     });
     await log.start();
     log.observe([loaded()]); // baseline after restart
@@ -196,5 +197,37 @@ describe("activity", () => {
     log.observe([runtime({ state: "stopped", models: [] })]);
     const byKind = Object.fromEntries(log.list().map((e) => [e.kind, e]));
     expect(byKind.stopped!.durationMs).toBe(61 * 60_000);
+  });
+
+  it("ids keep growing after 'Limpar histórico' and a restart (no reuse)", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "llm-local-activity-"));
+    const file = path.join(dir, "activity.json");
+    const first = createActivityLog({ store: createFileActivityStore(file) });
+    await first.start();
+    first.observe([runtime({ state: "stopped" })]);
+    first.observe([runtime()]);
+    first.observe([runtime({ state: "stopped" })]);
+    first.clear();
+    await first.flush();
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ events: [], lastId: 2 });
+
+    const second = createActivityLog({ store: createFileActivityStore(file) });
+    await second.start();
+    second.observe([runtime({ state: "stopped" })]);
+    second.observe([runtime()]);
+    expect(second.list().map((e) => e.id)).toEqual([3]);
+    await second.flush();
+  });
+
+  it("reads files written before lastId existed", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "llm-local-activity-"));
+    const file = path.join(dir, "activity.json");
+    await writeFile(
+      file,
+      JSON.stringify({
+        events: [{ id: 7, at: "x", kind: "running", runtimeId: "ollama", text: "ok" }],
+      }),
+    );
+    expect((await createFileActivityStore(file).load()).lastId).toBe(7);
   });
 });
