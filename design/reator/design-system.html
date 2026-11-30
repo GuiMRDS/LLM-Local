@@ -13,8 +13,8 @@
         --line: rgba(255, 255, 255, 0.07);
         --line-2: rgba(255, 255, 255, 0.12);
         --text: #e8eaed;
-        --muted: #7d838c;
-        --dim: #4a5058;
+        --muted: #959ba4; /* 6.5:1+ */
+        --dim: #7a808a; /* 4.6:1+ on every surface (WCAG AA) */
         --ember: #fcd34d;
         --ember-soft: rgba(252, 211, 77, 0.14);
         --coolant: #3fd8ff;
@@ -1160,7 +1160,7 @@
           <p>
             O ícone é o núcleo: anel de memória ciano → amarelo sobre grafite, com o centro amarelo
             aceso. No desktop não há barra branca: a barra do app é a área de arrastar e os botões
-            nativos ficam em cinza #7D838C sobre #07080A.
+            nativos ficam em cinza #959BA4 sobre #07080A.
           </p>
         </div>
         <div class="grid" style="grid-template-columns: 220px 1fr; gap: 16px; align-items: start">
@@ -1395,7 +1395,7 @@
             </div>
             <div style="padding: 28px; color: var(--muted); font-size: 13px; line-height: 1.7">
               <code>titleBarStyle: "hidden"</code> ·
-              <code>titleBarOverlay: #07080A / #7D838C, 40 px</code><br />
+              <code>titleBarOverlay: #07080A / #959BA4, 40 px</code><br />
               <code>backgroundColor: #07080A</code> (sem flash branco) · mínimo 900 × 600 · abre só
               quando pronta.
             </div>

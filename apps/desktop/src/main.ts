@@ -70,7 +70,7 @@ function createWindow() {
     show: false,
     backgroundColor: "#07080a",
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#07080a", symbolColor: "#7d838c", height: 40 },
+    titleBarOverlay: { color: "#07080a", symbolColor: "#959ba4", height: 40 },
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
