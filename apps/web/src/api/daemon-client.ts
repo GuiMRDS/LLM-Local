@@ -1,4 +1,4 @@
-import { Action, ApiError, Notice, Snapshot, SSE_EVENTS } from "@llm-local/shared";
+import { Action, ApiError, Metrics, Notice, Snapshot, SSE_EVENTS } from "@llm-local/shared";
 
 export class DaemonError extends Error {
   constructor(
@@ -13,6 +13,8 @@ export interface DaemonHandlers {
   onSnapshot(s: Snapshot): void;
   onNotice(n: Notice): void;
   onConnectionChange(connected: boolean): void;
+  /** Real-time machine metrics (optional: older daemons don't send them). */
+  onMetrics?(m: Metrics): void;
 }
 
 /** The UI's only way to reach the Daemon. Swap it for a fake in tests. */
@@ -36,6 +38,10 @@ export function createDaemonClient(baseUrl = ""): DaemonClient {
       es.addEventListener(SSE_EVENTS.notice, (e) => {
         const parsed = Notice.safeParse(JSON.parse((e as MessageEvent<string>).data) as unknown);
         if (parsed.success) h.onNotice(parsed.data);
+      });
+      es.addEventListener(SSE_EVENTS.metrics, (e) => {
+        const parsed = Metrics.safeParse(JSON.parse((e as MessageEvent<string>).data) as unknown);
+        if (parsed.success) h.onMetrics?.(parsed.data);
       });
       return () => es.close();
     },

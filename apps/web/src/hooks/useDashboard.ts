@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Action, Notice, Snapshot } from "@llm-local/shared";
+import type { Action, Metrics, Notice, Snapshot } from "@llm-local/shared";
 import { createDaemonClient, DaemonError, type DaemonClient } from "../api/daemon-client.ts";
 import { diffRuntimes, type DashboardEvent } from "../logic/present.ts";
 
 const MAX_NOTICES = 20;
 const MAX_EVENTS = 30;
+/** ~6 minutes of samples at the daemon's ~2.5 s pace. */
+const MAX_METRICS = 150;
 
 export interface TimedEvent extends DashboardEvent {
   id: number;
@@ -18,6 +20,8 @@ export interface Dashboard {
   notices: Notice[];
   /** What changed during this session, newest first. */
   events: TimedEvent[];
+  /** Real-time samples of the machine and runtime processes, oldest first. */
+  metrics: Metrics[];
   perform: (action: Action) => Promise<void>;
   dismissNotice: (id: string) => void;
 }
@@ -32,7 +36,12 @@ export function useDashboard(client?: DaemonClient): Dashboard {
   const [connected, setConnected] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [events, setEvents] = useState<TimedEvent[]>([]);
+  const [metrics, setMetrics] = useState<Metrics[]>([]);
   const prevRef = useRef<Snapshot | null>(null);
+
+  const onMetrics = useCallback((m: Metrics) => {
+    setMetrics((prev) => [...prev, m].slice(-MAX_METRICS));
+  }, []);
 
   // Each snapshot is compared with the previous one; changes become events.
   const onSnapshot = useCallback((next: Snapshot) => {
@@ -60,8 +69,9 @@ export function useDashboard(client?: DaemonClient): Dashboard {
         onSnapshot,
         onNotice: pushNotice,
         onConnectionChange: setConnected,
+        onMetrics,
       }),
-    [pushNotice, onSnapshot],
+    [pushNotice, onSnapshot, onMetrics],
   );
 
   const perform = useCallback(
@@ -88,5 +98,5 @@ export function useDashboard(client?: DaemonClient): Dashboard {
     [],
   );
 
-  return { snapshot, connected, notices, events, perform, dismissNotice };
+  return { snapshot, connected, notices, events, metrics, perform, dismissNotice };
 }

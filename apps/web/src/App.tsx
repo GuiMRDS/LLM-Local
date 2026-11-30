@@ -10,6 +10,7 @@ export function App() {
       connected={d.connected}
       notices={d.notices}
       events={d.events}
+      metrics={d.metrics}
       onAction={(action) => void d.perform(action)}
       onDismissNotice={d.dismissNotice}
     />

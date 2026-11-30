@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Action, Notice, Snapshot } from "@llm-local/shared";
+import type { Action, Metrics, Notice, Snapshot } from "@llm-local/shared";
 import type { TimedEvent } from "../hooks/useDashboard.ts";
 import { formatBytes } from "../logic/present.ts";
 import { EventTicker } from "./EventTicker.tsx";
@@ -7,12 +7,14 @@ import { GaugeDefs } from "./Gauge.tsx";
 import { ModelRow } from "./ModelRow.tsx";
 import { NoticeList } from "./NoticeList.tsx";
 import { RuntimeCard } from "./RuntimeCard.tsx";
+import { UsageView } from "./UsageView.tsx";
 
 export interface DashboardViewProps {
   snapshot: Snapshot | null;
   connected: boolean;
   notices: Notice[];
   events: TimedEvent[];
+  metrics: Metrics[];
   onAction: (action: Action) => void;
   onDismissNotice: (id: string) => void;
 }
@@ -48,10 +50,12 @@ export function DashboardView({
   connected,
   notices,
   events,
+  metrics,
   onAction,
   onDismissNotice,
 }: DashboardViewProps) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [tab, setTab] = useState<"control" | "usage">("control");
   const total = snapshot?.system.totalRamBytes ?? 0;
   const used = snapshot ? total - snapshot.system.freeRamBytes : 0;
   const models = snapshot?.runtimes.flatMap((r) => r.models.map((m) => ({ r, m }))) ?? [];
@@ -68,6 +72,17 @@ export function DashboardView({
           <span className="brand-mark" />
           LLM Local
         </div>
+        <nav className="chips tabs" aria-label="Seções">
+          <button
+            className={`chip ${tab === "control" ? "on" : ""}`}
+            onClick={() => setTab("control")}
+          >
+            Controle
+          </button>
+          <button className={`chip ${tab === "usage" ? "on" : ""}`} onClick={() => setTab("usage")}>
+            Uso em tempo real
+          </button>
+        </nav>
         <span className={`live ${connected ? "" : "off"}`}>
           <i />
           {connected ? "ao vivo · 127.0.0.1:4317" : "sem conexão com o daemon"}
@@ -88,8 +103,17 @@ export function DashboardView({
 
       <section className="hero">
         <div>
-          <span className="label">Painel de runtimes</span>
-          <RevealTitle lines={["Seus modelos,", "sob controle."]} />
+          <span className="label">
+            {tab === "control" ? "Painel de runtimes" : "Computador e agente local"}
+          </span>
+          <RevealTitle
+            key={tab}
+            lines={
+              tab === "control"
+                ? ["Seus modelos,", "sob controle."]
+                : ["Uso da IA,", "em tempo real."]
+            }
+          />
         </div>
         {snapshot && (
           <div className="stats">
@@ -109,7 +133,9 @@ export function DashboardView({
         )}
       </section>
 
-      {!snapshot ? (
+      {tab === "usage" ? (
+        <UsageView snapshot={snapshot} metrics={metrics} />
+      ) : !snapshot ? (
         <p className="empty">Conectando ao daemon…</p>
       ) : (
         <>

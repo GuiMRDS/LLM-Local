@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { Action, Notice, RuntimeView, Snapshot } from "@llm-local/shared";
+import type { Action, Metrics, Notice, RuntimeView, Snapshot } from "@llm-local/shared";
 import { DaemonError, type DaemonClient, type DaemonHandlers } from "../src/api/daemon-client.ts";
 import { useDashboard } from "../src/hooks/useDashboard.ts";
 import {
@@ -11,6 +11,8 @@ import {
   diffRuntimes,
   gaugeFraction,
   loadedBytes,
+  usageTiles,
+  agentUsage,
 } from "../src/logic/present.ts";
 
 function fakeClient() {
@@ -194,5 +196,44 @@ describe("session events", () => {
     expect(loadedBytes(r)).toBe(4e9);
     expect(gaugeFraction(r, 16e9)).toBe(0.25);
     expect(gaugeFraction(r, 0)).toBe(0);
+  });
+});
+
+describe("real-time usage", () => {
+  const sample = (cpu: number, ollamaCpu: number): Metrics => ({
+    at: "2026-01-01T00:00:00Z",
+    cpu: { percent: cpu, cores: 12 },
+    ram: { totalBytes: 16e9, usedBytes: 4e9 },
+    gpu: { name: "GPU X", percent: null, vramTotalBytes: 8e9, vramUsedBytes: 2e9 },
+    runtimes: [{ runtimeId: "ollama", processes: 2, cpuPercent: ollamaCpu, memoryBytes: 1e9 }],
+  });
+
+  it("usageTiles shows the latest reading and keeps gaps as null", () => {
+    const tiles = usageTiles([sample(10, 1), sample(30, 5)]);
+    expect(tiles.map((t) => [t.key, t.percent])).toEqual([
+      ["cpu", 30],
+      ["ram", 25],
+      ["gpu", null],
+      ["vram", 25],
+    ]);
+    expect(tiles[0]!.history).toEqual([10, 30]);
+    expect(tiles[2]!.history).toEqual([null, null]);
+    expect(usageTiles([])).toEqual([]);
+  });
+
+  it("agentUsage joins each installed runtime with its processes", () => {
+    const [a] = agentUsage([runtime()], [sample(10, 1), sample(30, 5)]);
+    expect(a).toMatchObject({ cpuPercent: 5, memoryBytes: 1e9, processes: 2, cpuHistory: [1, 5] });
+    expect(agentUsage([runtime({ state: "not_installed" })], [])).toEqual([]);
+  });
+
+  it("useDashboard keeps the metrics history in order", () => {
+    const f = fakeClient();
+    const { result } = renderHook(() => useDashboard(f.client));
+    act(() => {
+      f.handlers.onMetrics?.(sample(1, 0));
+      f.handlers.onMetrics?.(sample(2, 0));
+    });
+    expect(result.current.metrics.map((m) => m.cpu.percent)).toEqual([1, 2]);
   });
 });
