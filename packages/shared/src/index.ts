@@ -126,6 +126,25 @@ export const ActivityEvent = z.object({
   kind: ActivityKind,
   runtimeId: z.string(),
   text: z.string(),
+  /** Model events: which model, and what it is. */
+  modelId: z.string().optional(),
+  model: z
+    .object({
+      family: z.string().nullable(),
+      parameterSize: z.string().nullable(),
+      quantization: z.string().nullable(),
+      kind: ModelKind,
+    })
+    .optional(),
+  /** Memory taken when it loaded. */
+  bytes: z.number().nullable().optional(),
+  /**
+   * How long the thing that just ended lasted: loading time ("loaded"), time in memory
+   * ("unloaded"), time starting up ("running"), time switched on ("stopped").
+   */
+  durationMs: z.number().nullable().optional(),
+  /** "unloaded" only: part of the time in memory with the Runtime actually busy. */
+  activeMs: z.number().nullable().optional(),
 });
 export type ActivityEvent = z.infer<typeof ActivityEvent>;
 

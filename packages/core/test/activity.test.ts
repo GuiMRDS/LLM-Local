@@ -113,4 +113,88 @@ describe("activity", () => {
     );
     expect(await createFileActivityStore(file).load()).toHaveLength(1);
   });
+
+  it("records how long things took: start-up, load, time in memory and busy time", () => {
+    let t = Date.parse("2026-01-01T10:00:00Z");
+    const log = createActivityLog({ now: () => new Date(t) });
+    const usage = (gpu: number) => [
+      {
+        runtimeId: "ollama",
+        processes: 2,
+        cpuPercent: 1,
+        memoryBytes: 0,
+        gpuPercent: gpu,
+        vramBytes: 0,
+      },
+    ];
+    log.observe([runtime({ state: "stopped" })]);
+    log.observe([runtime({ state: "starting" })]);
+    t += 30_000;
+    log.observe([runtime()]);
+    log.observe([runtime({ pendingAction: { kind: "load", modelId: "qwen3:8b" } })]);
+    t += 8_000;
+    log.observe([loaded()]);
+    log.observeUsage(usage(0)); // first sample only sets the clock
+    t += 2_000;
+    log.observeUsage(usage(90)); // busy: +2 s
+    t += 2_000;
+    log.observeUsage(usage(1)); // idle
+    t += 60_000;
+    log.observeUsage(usage(95)); // gap too long (sleep): not counted
+    t += 3_000;
+    log.observeUsage(usage(95)); // busy: +3 s
+    t += 5_000;
+    log.observe([runtime()]);
+    t += 1_000;
+    log.observe([runtime({ state: "stopped", models: [] })]);
+
+    const byKind = Object.fromEntries(log.list().map((e) => [e.kind, e]));
+    expect(byKind.running).toMatchObject({ durationMs: 30_000 });
+    expect(byKind.loaded).toMatchObject({
+      modelId: "qwen3:8b",
+      durationMs: 8_000,
+      bytes: 5.6e9,
+      model: { family: "qwen3", parameterSize: "8.2B", quantization: "Q4_K_M", kind: "chat" },
+    });
+    expect(byKind.unloaded).toMatchObject({
+      modelId: "qwen3:8b",
+      durationMs: 72_000,
+      activeMs: 5_000,
+    });
+    expect(byKind.stopped).toMatchObject({ durationMs: 81_000 });
+
+    log.clear();
+    expect(log.list()).toEqual([]);
+  });
+
+  it("after a restart, open sessions resume from the saved history", async () => {
+    const saved = [
+      {
+        id: 2,
+        at: "2026-01-01T10:05:00.000Z",
+        kind: "loaded" as const,
+        runtimeId: "ollama",
+        text: "x",
+        modelId: "qwen3:8b",
+      },
+      {
+        id: 1,
+        at: "2026-01-01T10:00:00.000Z",
+        kind: "running" as const,
+        runtimeId: "ollama",
+        text: "y",
+      },
+    ];
+    let t = Date.parse("2026-01-01T11:00:00Z");
+    const log = createActivityLog({
+      now: () => new Date(t),
+      store: { load: async () => saved, save: async () => {} },
+    });
+    await log.start();
+    log.observe([loaded()]); // baseline after restart
+    t += 60_000;
+    log.observe([runtime({ state: "stopped", models: [] })]);
+    const byKind = Object.fromEntries(log.list().map((e) => [e.kind, e]));
+    expect(byKind.stopped!.durationMs).toBe(61 * 60_000);
+  });
 });

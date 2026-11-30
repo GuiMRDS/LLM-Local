@@ -7,6 +7,7 @@ import { ModelRow } from "./ModelRow.tsx";
 import { NoticeList } from "./NoticeList.tsx";
 import { RuntimeCard } from "./RuntimeCard.tsx";
 import { PerformanceView } from "./PerformanceView.tsx";
+import { HistoryView } from "./HistoryView.tsx";
 
 export interface DashboardViewProps {
   snapshot: Snapshot | null;
@@ -16,6 +17,7 @@ export interface DashboardViewProps {
   metrics: Metrics[];
   onAction: (action: Action) => void;
   onDismissNotice: (id: string) => void;
+  onClearHistory: () => void;
 }
 
 type Filter = "all" | "chat" | "embedding" | "loaded";
@@ -52,9 +54,10 @@ export function DashboardView({
   metrics,
   onAction,
   onDismissNotice,
+  onClearHistory,
 }: DashboardViewProps) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [tab, setTab] = useState<"control" | "usage">("control");
+  const [tab, setTab] = useState<"control" | "usage" | "history">("control");
   const total = snapshot?.system.totalRamBytes ?? 0;
   const used = snapshot ? total - snapshot.system.freeRamBytes : 0;
   const models = snapshot?.runtimes.flatMap((r) => r.models.map((m) => ({ r, m }))) ?? [];
@@ -81,6 +84,12 @@ export function DashboardView({
           <button className={`chip ${tab === "usage" ? "on" : ""}`} onClick={() => setTab("usage")}>
             Desempenho
           </button>
+          <button
+            className={`chip ${tab === "history" ? "on" : ""}`}
+            onClick={() => setTab("history")}
+          >
+            Histórico
+          </button>
         </nav>
         <span
           className={`live ${connected ? "" : "off"}`}
@@ -90,7 +99,7 @@ export function DashboardView({
           {connected ? "ao vivo" : "sem conexão"}
         </span>
         <span className="spacer" />
-        <ActivityMenu events={events} />
+        <ActivityMenu events={events} onOpenHistory={() => setTab("history")} />
         {snapshot && (
           <div className="ram">
             <span className="label">RAM</span>
@@ -104,11 +113,13 @@ export function DashboardView({
         )}
       </header>
 
-      {tab === "usage" ? (
+      {tab !== "control" ? (
         <div className="section-head perf-title">
           <div>
-            <span className="label">Computador e agente local · ao vivo</span>
-            <h2>Desempenho</h2>
+            <span className="label">
+              {tab === "usage" ? "Computador e agente local · ao vivo" : "Salvo pelo daemon"}
+            </span>
+            <h2>{tab === "usage" ? "Desempenho" : "Histórico"}</h2>
           </div>
         </div>
       ) : (
@@ -138,6 +149,8 @@ export function DashboardView({
 
       {tab === "usage" ? (
         <PerformanceView snapshot={snapshot} metrics={metrics} />
+      ) : tab === "history" ? (
+        <HistoryView events={events} snapshot={snapshot} onClear={onClearHistory} />
       ) : !snapshot ? (
         <p className="empty">Conectando ao daemon…</p>
       ) : (

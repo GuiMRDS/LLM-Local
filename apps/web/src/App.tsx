@@ -13,6 +13,7 @@ export function App() {
       metrics={d.metrics}
       onAction={(action) => void d.perform(action)}
       onDismissNotice={d.dismissNotice}
+      onClearHistory={() => void d.clearActivity()}
     />
   );
 }

@@ -33,6 +33,27 @@ export interface DaemonClient {
   connect(handlers: DaemonHandlers): () => void;
   /** Resolves when the Action finished; throws DaemonError otherwise. */
   perform(action: Action): Promise<void>;
+  /** Forgets the Daemon's activity history; throws DaemonError on failure. */
+  clearActivity(): Promise<void>;
+}
+
+/** JSON POST to the Daemon; any non-2xx becomes a DaemonError. */
+async function post(url: string, body: unknown): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new DaemonError("network", "Sem conexão com o daemon.");
+  }
+  if (res.ok) return;
+  const parsed = ApiError.safeParse(await res.json().catch(() => null));
+  throw parsed.success
+    ? new DaemonError(parsed.data.error, parsed.data.message)
+    : new DaemonError("action_failed", `Erro ${res.status}`);
 }
 
 export function createDaemonClient(baseUrl = ""): DaemonClient {
@@ -62,22 +83,8 @@ export function createDaemonClient(baseUrl = ""): DaemonClient {
       return () => es.close();
     },
 
-    async perform(action) {
-      let res: Response;
-      try {
-        res = await fetch(`${baseUrl}/api/actions`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(Action.parse(action)),
-        });
-      } catch {
-        throw new DaemonError("network", "Sem conexão com o daemon.");
-      }
-      if (res.ok) return;
-      const body = ApiError.safeParse(await res.json().catch(() => null));
-      throw body.success
-        ? new DaemonError(body.data.error, body.data.message)
-        : new DaemonError("action_failed", `Erro ${res.status}`);
-    },
+    perform: (action) => post(`${baseUrl}/api/actions`, Action.parse(action)),
+
+    clearActivity: () => post(`${baseUrl}/api/activity/clear`, {}),
   };
 }

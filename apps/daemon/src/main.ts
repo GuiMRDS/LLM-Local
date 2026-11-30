@@ -112,6 +112,8 @@ async function main() {
   supervisor.subscribe((e) => {
     if (e.type === "snapshot") activity.observe(e.snapshot.runtimes);
   });
+  // Busy time per loaded model comes from the Runtime processes' GPU/CPU.
+  metrics.subscribe((m) => activity.observeUsage(m.runtimes));
   metrics.start();
   console.log(`llm-local ouvindo em http://${HOST}:${port}`);
   if (!existsSync(webDir)) console.log(`(UI não encontrada em ${webDir}; rode npm run build)`);

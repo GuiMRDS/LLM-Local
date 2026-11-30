@@ -186,6 +186,14 @@ describe("activity endpoint", () => {
       { text: string }[]
     >();
     expect(list.map((e) => e.text)).toEqual(["Ollama ligado", "Ollama ligando"]);
+    const cleared = await app.inject({
+      method: "POST",
+      url: "/api/activity/clear",
+      headers: json,
+      payload: "{}",
+    });
+    expect(cleared.statusCode).toBe(200);
+    expect((await app.inject({ url: "/api/activity", headers: HOST })).json()).toEqual([]);
     await app.close();
     await supervisor.dispose();
   });

@@ -3,7 +3,9 @@ import path from "node:path";
 import {
   ActivityEvent,
   type ActivityKind,
+  type Model,
   type RuntimeState,
+  type RuntimeUsage,
   type RuntimeView,
 } from "@llm-local/shared";
 
@@ -11,6 +13,9 @@ export interface ActivityChange {
   kind: ActivityKind;
   runtimeId: string;
   text: string;
+  modelId?: string;
+  model?: ActivityEvent["model"];
+  bytes?: number | null;
 }
 
 const stateVerb: Partial<Record<RuntimeState, string>> = {
@@ -33,6 +38,13 @@ function gb(bytes: number | null): string {
   return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
+const modelInfo = (m: Model): ActivityEvent["model"] => ({
+  family: m.family,
+  parameterSize: m.parameterSize,
+  quantization: m.quantization,
+  kind: m.kind,
+});
+
 /** What changed between two snapshots, in plain Portuguese. */
 export function diffRuntimes(prev: RuntimeView[] | null, next: RuntimeView[]): ActivityChange[] {
   if (!prev) return [];
@@ -51,20 +63,22 @@ export function diffRuntimes(prev: RuntimeView[] | null, next: RuntimeView[]): A
     for (const m of r.models) {
       const pm = p.models.find((x) => x.id === m.id);
       if (!pm) continue;
+      const base = { runtimeId: r.id, modelId: m.id, model: modelInfo(m) };
       const loadingNow = r.pendingAction?.kind === "load" && r.pendingAction.modelId === m.id;
       const loadingBefore = p.pendingAction?.kind === "load" && p.pendingAction.modelId === m.id;
       if (loadingNow && !loadingBefore) {
-        out.push({ kind: "loading", runtimeId: r.id, text: `carregando ${m.id}` });
+        out.push({ ...base, kind: "loading", text: `carregando ${m.id}` });
       }
       if (!pm.loaded && m.loaded) {
         out.push({
+          ...base,
           kind: "loaded",
-          runtimeId: r.id,
           text: `${m.id} carregado · ${gb(m.loaded.totalBytes)}`,
+          bytes: m.loaded.totalBytes,
         });
       }
       if (pm.loaded && !m.loaded) {
-        out.push({ kind: "unloaded", runtimeId: r.id, text: `${m.id} saiu da memória` });
+        out.push({ ...base, kind: "unloaded", text: `${m.id} saiu da memória` });
       }
     }
   }
@@ -106,8 +120,12 @@ export interface ActivityLog {
   start(): Promise<void>;
   /** Feed every snapshot's runtimes; changes since the previous one become events. */
   observe(runtimes: RuntimeView[]): void;
+  /** Feed every metrics sample: time a loaded model's Runtime is busy counts as "em uso". */
+  observeUsage(usage: RuntimeUsage[]): void;
   /** Newest first. */
   list(): ActivityEvent[];
+  /** Forgets every event (open sessions keep their timers). */
+  clear(): void;
   /** Called with the whole list (newest first) after every change. */
   subscribe(listener: (events: ActivityEvent[]) => void): () => void;
   /** Resolves when pending writes are on disk. */
@@ -121,6 +139,12 @@ export interface ActivityLogOptions {
   now?: () => Date;
 }
 
+/** A Runtime counts as busy above these (GPU for inference, CPU for CPU-only setups). */
+const BUSY_GPU = 10;
+const BUSY_CPU = 20;
+/** Gaps longer than this between samples aren't counted (sleep, daemon paused). */
+const MAX_SAMPLE_GAP_MS = 10_000;
+
 export function createActivityLog(opts: ActivityLogOptions = {}): ActivityLog {
   const max = opts.max ?? 200;
   const now = opts.now ?? (() => new Date());
@@ -128,8 +152,107 @@ export function createActivityLog(opts: ActivityLogOptions = {}): ActivityLog {
   let events: ActivityEvent[] = [];
   let prev: RuntimeView[] | null = null;
   let seq = 0;
-  // Writes run one after another; a failed write doesn't block the next ones.
   let writing: Promise<void> = Promise.resolve();
+  let lastUsageAt: number | null = null;
+
+  // Open timers. Keys: runtime id, or "runtime/model".
+  const starting = new Map<string, number>();
+  const running = new Map<string, number>();
+  const loading = new Map<string, number>();
+  const inMemory = new Map<string, { since: number; activeMs: number }>();
+  const key = (r: string, m: string) => `${r}/${m}`;
+
+  /** Newest past event matching, unless a later one "closes" it. */
+  const openSince = (
+    match: (e: ActivityEvent) => boolean,
+    closes: (e: ActivityEvent) => boolean,
+  ) => {
+    for (const e of events) {
+      if (closes(e)) return null;
+      if (match(e)) return Date.parse(e.at);
+    }
+    return null;
+  };
+
+  /** After a restart, timers resume from the saved history when it still matches reality. */
+  function seed(runtimes: RuntimeView[], t: number) {
+    for (const r of runtimes) {
+      if (r.state === "running") {
+        const since = openSince(
+          (e) => e.runtimeId === r.id && e.kind === "running",
+          (e) => e.runtimeId === r.id && (e.kind === "stopped" || e.kind === "error"),
+        );
+        running.set(r.id, since ?? t);
+      }
+      for (const m of r.models) {
+        if (!m.loaded) continue;
+        const since = openSince(
+          (e) => e.runtimeId === r.id && e.modelId === m.id && e.kind === "loaded",
+          (e) => e.runtimeId === r.id && e.modelId === m.id && e.kind === "unloaded",
+        );
+        inMemory.set(key(r.id, m.id), { since: since ?? t, activeMs: 0 });
+      }
+    }
+  }
+
+  function enrich(c: ActivityChange, t: number): Omit<ActivityEvent, "id" | "at"> {
+    const k = c.modelId ? key(c.runtimeId, c.modelId) : c.runtimeId;
+    const take = <V>(map: Map<string, V>) => {
+      const v = map.get(k);
+      map.delete(k);
+      return v;
+    };
+    switch (c.kind) {
+      case "starting":
+        starting.set(k, t);
+        return c;
+      case "running": {
+        const s = take(starting);
+        running.set(k, t);
+        return { ...c, durationMs: s === undefined ? null : t - s };
+      }
+      case "stopped":
+      case "error": {
+        starting.delete(k);
+        const s = take(running);
+        return { ...c, durationMs: s === undefined ? null : t - s };
+      }
+      case "loading":
+        loading.set(k, t);
+        return c;
+      case "loaded": {
+        const s = take(loading);
+        inMemory.set(k, { since: t, activeMs: 0 });
+        return { ...c, durationMs: s === undefined ? null : t - s };
+      }
+      case "unloaded": {
+        const s = take(inMemory);
+        return {
+          ...c,
+          durationMs: s === undefined ? null : t - s.since,
+          activeMs: s === undefined ? null : Math.min(s.activeMs, t - s.since),
+        };
+      }
+      default:
+        return c;
+    }
+  }
+
+  function publish() {
+    const snapshot = events;
+    if (opts.store) {
+      const store = opts.store;
+      // Writes run one after another; a failed write doesn't block the next ones.
+      writing = writing.then(() => store.save(snapshot)).catch(() => {});
+    }
+    for (const l of listeners) {
+      try {
+        l(snapshot);
+      } catch {
+        /* a broken listener must not stop the log */
+      }
+    }
+  }
 
   return {
     async start() {
@@ -137,26 +260,33 @@ export function createActivityLog(opts: ActivityLogOptions = {}): ActivityLog {
       seq = events.reduce((m, e) => Math.max(m, e.id), 0);
     },
     observe(runtimes) {
+      const t = now().getTime();
+      if (prev === null) seed(runtimes, t);
       const changes = diffRuntimes(prev, runtimes);
       prev = runtimes;
       if (!changes.length) return;
-      const at = now().toISOString();
-      const fresh = changes.map((c) => ({ ...c, id: ++seq, at })).reverse();
+      const at = new Date(t).toISOString();
+      const fresh = changes.map((c) => ({ ...enrich(c, t), id: ++seq, at })).reverse();
       events = [...fresh, ...events].slice(0, max);
-      const snapshot = events;
-      if (opts.store) {
-        const store = opts.store;
-        writing = writing.then(() => store.save(snapshot)).catch(() => {});
-      }
-      for (const l of listeners) {
-        try {
-          l(snapshot);
-        } catch {
-          /* a broken listener must not stop the log */
-        }
+      publish();
+    },
+    observeUsage(usage) {
+      const t = now().getTime();
+      const gap = lastUsageAt === null ? 0 : t - lastUsageAt;
+      lastUsageAt = t;
+      if (gap <= 0 || gap > MAX_SAMPLE_GAP_MS) return;
+      for (const u of usage) {
+        const busy = (u.gpuPercent ?? 0) >= BUSY_GPU || u.cpuPercent >= BUSY_CPU;
+        if (!busy) continue;
+        // Busy time can't be split between models of one Runtime: each loaded one gets it.
+        for (const [k, s] of inMemory) if (k.startsWith(`${u.runtimeId}/`)) s.activeMs += gap;
       }
     },
     list: () => events,
+    clear() {
+      events = [];
+      publish();
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

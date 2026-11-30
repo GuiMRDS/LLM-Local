@@ -1200,6 +1200,141 @@ h1 .dim {
   }
 }
 
+/* Histórico */
+.foot-note {
+  margin: 14px 4px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dim);
+}
+.activity-list li span small {
+  display: block;
+  margin-top: 2px;
+  font: 400 11px var(--font-mono);
+  color: var(--muted);
+}
+.activity-list li {
+  align-items: start;
+}
+.activity-list li i {
+  margin-top: 5px;
+}
+.activity-more {
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--yellow);
+  font: 500 12.5px var(--font-body);
+  text-align: left;
+  position: sticky;
+  bottom: 0;
+  background: rgba(13, 15, 18, 0.97);
+}
+.activity-more:hover {
+  color: #fde68a;
+}
+.hist-bar {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.hist-bar p {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.hist-row.thead,
+.hist-row.row {
+  grid-template-columns: 2.4fr 0.8fr 1fr 1fr 1.2fr;
+}
+.hist-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--yellow);
+}
+.hist-live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--yellow);
+  animation: core-breathe 2.4s ease-in-out infinite;
+}
+.hist-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.btn.danger {
+  border-color: rgba(255, 77, 94, 0.45);
+  color: var(--err);
+}
+.btn.danger:hover:not(:disabled) {
+  background: rgba(255, 77, 94, 0.1);
+  border-color: var(--err);
+}
+.hist-day + .hist-day {
+  border-top: 1px solid var(--line);
+}
+.hist-day-label {
+  padding: 14px 20px 6px;
+}
+.hist-day ol {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px;
+}
+.hist-day li {
+  display: grid;
+  grid-template-columns: 76px 10px 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 9px 20px;
+}
+.hist-day li:hover {
+  background: rgba(255, 255, 255, 0.015);
+}
+.hist-day time {
+  font: 500 12px var(--font-mono);
+  color: var(--dim);
+  padding-top: 1px;
+}
+.hist-day li > i {
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--c);
+}
+.hist-text {
+  font-size: 13.5px;
+}
+.hist-rt {
+  color: var(--dim);
+  font-size: 12.5px;
+}
+.hist-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.hist-details span {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font: 400 11px var(--font-mono);
+  color: var(--muted);
+}
+.hist-timeline {
+  margin-bottom: 0;
+}
+.hist-usage {
+  margin-bottom: 8px;
+}
+
 /* Desktop shell: the top bar drags the frameless window; native buttons sit on the right. */
 html.desktop .top {
   -webkit-app-region: drag;

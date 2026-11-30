@@ -17,6 +17,8 @@ export interface Dashboard {
   metrics: Metrics[];
   perform: (action: Action) => Promise<void>;
   dismissNotice: (id: string) => void;
+  /** Asks the Daemon to forget the activity history (the list updates via the stream). */
+  clearActivity: () => Promise<void>;
 }
 
 let localSeq = 0;
@@ -74,5 +76,28 @@ export function useDashboard(client?: DaemonClient): Dashboard {
     [],
   );
 
-  return { snapshot, connected, notices, events, metrics, perform, dismissNotice };
+  const clearActivity = useCallback(async () => {
+    try {
+      await clientRef.current.clearActivity();
+    } catch (err) {
+      pushNotice({
+        id: `local-${++localSeq}`,
+        level: "warning",
+        runtimeId: null,
+        message: `Não foi possível limpar o histórico: ${err instanceof Error ? err.message : String(err)}`,
+        at: new Date().toISOString(),
+      });
+    }
+  }, [pushNotice]);
+
+  return {
+    snapshot,
+    connected,
+    notices,
+    events,
+    metrics,
+    perform,
+    dismissNotice,
+    clearActivity,
+  };
 }

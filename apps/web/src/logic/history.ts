@@ -1,0 +1,164 @@
+import type { ActivityEvent, RuntimeView } from "@llm-local/shared";
+import { kindLabel } from "./present.ts";
+
+/** Pure rules for the "Histórico" tab and the activity details. */
+
+/** "8 s", "12 min", "1 h 05 min", "2 d 3 h". */
+export function formatDuration(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined) return "—";
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h ${String(m % 60).padStart(2, "0")} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+}
+
+/** "8.2B · Q4_K_M · Chat": what the model is, from what the Runtime reported. */
+export function modelSpec(model: ActivityEvent["model"]): string | null {
+  if (!model) return null;
+  const parts = [model.parameterSize, model.quantization, kindLabel[model.kind]].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/** The small facts under an event: what model, how big, how long. */
+export function eventDetails(e: ActivityEvent): string[] {
+  const out: string[] = [];
+  const spec = modelSpec(e.model);
+  if (spec) out.push(spec);
+  switch (e.kind) {
+    case "loaded":
+      if (e.durationMs != null) out.push(`carregou em ${formatDuration(e.durationMs)}`);
+      break;
+    case "unloaded":
+      if (e.durationMs != null) out.push(`ficou ${formatDuration(e.durationMs)} na memória`);
+      if (e.activeMs != null) out.push(`em uso ${formatDuration(e.activeMs)}`);
+      break;
+    case "running":
+      if (e.durationMs != null) out.push(`ligou em ${formatDuration(e.durationMs)}`);
+      break;
+    case "stopped":
+    case "error":
+      if (e.durationMs != null) out.push(`ficou ligado ${formatDuration(e.durationMs)}`);
+      break;
+  }
+  return out;
+}
+
+export interface ModelUsageRow {
+  runtimeId: string;
+  runtimeName: string;
+  modelId: string;
+  spec: string | null;
+  bytes: number | null;
+  loads: number;
+  /** Closed sessions plus the open one (if loaded now). */
+  inMemoryMs: number;
+  /** Closed sessions only: busy time is only known once the model leaves memory. */
+  activeMs: number;
+  lastAt: string;
+  /** Loaded right now, since when (null if not loaded). */
+  loadedSince: string | null;
+}
+
+/**
+ * One row per model seen in the history: how often it was loaded, how long it stayed,
+ * how long the Runtime was busy with it. Most recently used first.
+ */
+export function modelUsage(
+  events: ActivityEvent[],
+  runtimes: RuntimeView[],
+  nowMs: number,
+): ModelUsageRow[] {
+  const rows = new Map<string, ModelUsageRow>();
+  // Oldest first, so the latest "loaded" wins as the open session.
+  for (const e of [...events].reverse()) {
+    if (!e.modelId || (e.kind !== "loaded" && e.kind !== "unloaded")) continue;
+    const k = `${e.runtimeId}/${e.modelId}`;
+    const row =
+      rows.get(k) ??
+      ({
+        runtimeId: e.runtimeId,
+        runtimeName: runtimes.find((r) => r.id === e.runtimeId)?.displayName ?? e.runtimeId,
+        modelId: e.modelId,
+        spec: null,
+        bytes: null,
+        loads: 0,
+        inMemoryMs: 0,
+        activeMs: 0,
+        lastAt: e.at,
+        loadedSince: null,
+      } satisfies ModelUsageRow);
+    row.spec = modelSpec(e.model) ?? row.spec;
+    row.lastAt = e.at;
+    if (e.kind === "loaded") {
+      row.loads += 1;
+      row.bytes = e.bytes ?? row.bytes;
+      row.loadedSince = e.at;
+    } else {
+      row.inMemoryMs += e.durationMs ?? 0;
+      row.activeMs += e.activeMs ?? 0;
+      row.loadedSince = null;
+    }
+    rows.set(k, row);
+  }
+  for (const row of rows.values()) {
+    const live = runtimes
+      .find((r) => r.id === row.runtimeId)
+      ?.models.find((m) => m.id === row.modelId)?.loaded;
+    if (row.loadedSince && live) row.inMemoryMs += nowMs - Date.parse(row.loadedSince);
+    else row.loadedSince = null;
+  }
+  return [...rows.values()].sort((a, b) =>
+    a.loadedSince && !b.loadedSince
+      ? -1
+      : b.loadedSince && !a.loadedSince
+        ? 1
+        : Date.parse(b.lastAt) - Date.parse(a.lastAt),
+  );
+}
+
+/** Events grouped by local day, newest day first ("Hoje", "Ontem", "28/11"). */
+export function groupByDay(
+  events: ActivityEvent[],
+  nowMs: number,
+): { label: string; events: ActivityEvent[] }[] {
+  const dayKey = (ms: number) => new Date(ms).toDateString();
+  const today = dayKey(nowMs);
+  const yesterday = dayKey(nowMs - 86_400_000);
+  const groups: { label: string; events: ActivityEvent[] }[] = [];
+  let current = "";
+  for (const e of events) {
+    const ms = Date.parse(e.at);
+    const k = dayKey(ms);
+    if (k !== current) {
+      current = k;
+      const label =
+        k === today
+          ? "Hoje"
+          : k === yesterday
+            ? "Ontem"
+            : new Date(ms).toLocaleDateString("pt-BR", {
+                weekday: "short",
+                day: "2-digit",
+                month: "2-digit",
+              });
+      groups.push({ label, events: [] });
+    }
+    groups[groups.length - 1]!.events.push(e);
+  }
+  return groups;
+}
+
+/** Dot color per event kind (same in the top-bar menu and the Histórico tab). */
+export const activityColor: Record<ActivityEvent["kind"], string> = {
+  running: "var(--ok)",
+  loaded: "var(--yellow)",
+  error: "var(--err)",
+  starting: "var(--warn)",
+  stopping: "var(--warn)",
+  loading: "var(--warn)",
+  stopped: "var(--muted)",
+  unloaded: "var(--muted)",
+};

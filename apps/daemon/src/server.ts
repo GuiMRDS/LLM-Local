@@ -61,6 +61,13 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
 
   app.get("/api/activity", () => opts.activity?.list() ?? []);
 
+  app.post("/api/activity/clear", (_req, reply) => {
+    if (!opts.activity)
+      return reply.code(404).send({ error: "not_found", message: "Sem histórico." });
+    opts.activity.clear();
+    return { ok: true };
+  });
+
   app.get("/api/events", (req, reply) => {
     reply.hijack();
     const res = reply.raw;

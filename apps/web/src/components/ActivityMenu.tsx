@@ -1,16 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ActivityEvent } from "@llm-local/shared";
-
-const COLOR: Record<ActivityEvent["kind"], string> = {
-  running: "var(--ok)",
-  loaded: "var(--yellow)",
-  error: "var(--err)",
-  starting: "var(--warn)",
-  stopping: "var(--warn)",
-  loading: "var(--warn)",
-  stopped: "var(--muted)",
-  unloaded: "var(--muted)",
-};
+import { activityColor as COLOR, eventDetails } from "../logic/history.ts";
 
 const SEEN_KEY = "llm-local.activity.seen";
 
@@ -31,7 +21,13 @@ function when(iso: string, seconds: boolean): string {
  * Top-bar activity: the latest event in one still line, plus a button that opens the
  * session history. New events since the last look show as a count.
  */
-export function ActivityMenu({ events }: { events: ActivityEvent[] }) {
+export function ActivityMenu({
+  events,
+  onOpenHistory,
+}: {
+  events: ActivityEvent[];
+  onOpenHistory: () => void;
+}) {
   const [open, setOpen] = useState(false);
   // "Seen up to" survives reloads too, so the count only shows what's really new.
   const [seenId, setSeen] = useState(() => Number(localStorage.getItem(SEEN_KEY)) || 0);
@@ -123,11 +119,23 @@ export function ActivityMenu({ events }: { events: ActivityEvent[] }) {
                 <li key={e.id}>
                   <i style={{ ["--c" as string]: COLOR[e.kind] }} />
                   <time dateTime={e.at}>{when(e.at, true)}</time>
-                  <span>{e.text}</span>
+                  <span>
+                    {e.text}
+                    {eventDetails(e).length > 0 && <small>{eventDetails(e).join(" · ")}</small>}
+                  </span>
                 </li>
               ))}
             </ol>
           )}
+          <button
+            className="activity-more"
+            onClick={() => {
+              close();
+              onOpenHistory();
+            }}
+          >
+            Ver histórico completo →
+          </button>
         </div>
       )}
     </div>
