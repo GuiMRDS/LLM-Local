@@ -7,7 +7,7 @@ import { GaugeDefs } from "./Gauge.tsx";
 import { ModelRow } from "./ModelRow.tsx";
 import { NoticeList } from "./NoticeList.tsx";
 import { RuntimeCard } from "./RuntimeCard.tsx";
-import { UsageView } from "./UsageView.tsx";
+import { PerformanceView } from "./PerformanceView.tsx";
 
 export interface DashboardViewProps {
   snapshot: Snapshot | null;
@@ -80,7 +80,7 @@ export function DashboardView({
             Controle
           </button>
           <button className={`chip ${tab === "usage" ? "on" : ""}`} onClick={() => setTab("usage")}>
-            Uso em tempo real
+            Desempenho
           </button>
         </nav>
         <span className={`live ${connected ? "" : "off"}`}>
@@ -101,40 +101,40 @@ export function DashboardView({
         )}
       </header>
 
-      <section className="hero">
-        <div>
-          <span className="label">
-            {tab === "control" ? "Painel de runtimes" : "Computador e agente local"}
-          </span>
-          <RevealTitle
-            key={tab}
-            lines={
-              tab === "control"
-                ? ["Seus modelos,", "sob controle."]
-                : ["Uso da IA,", "em tempo real."]
-            }
-          />
-        </div>
-        {snapshot && (
-          <div className="stats">
-            <div className="stat">
-              <b>{running}</b>
-              <span>ligados</span>
-            </div>
-            <div className="stat">
-              <b>{models.length}</b>
-              <span>modelos</span>
-            </div>
-            <div className="stat">
-              <b>{models.filter(({ m }) => m.loaded).length}</b>
-              <span>na memória</span>
-            </div>
+      {tab === "usage" ? (
+        <div className="section-head perf-title">
+          <div>
+            <span className="label">Computador e agente local · ao vivo</span>
+            <h2>Desempenho</h2>
           </div>
-        )}
-      </section>
+        </div>
+      ) : (
+        <section className="hero">
+          <div>
+            <span className="label">Painel de runtimes</span>
+            <RevealTitle lines={["Seus modelos,", "sob controle."]} />
+          </div>
+          {snapshot && (
+            <div className="stats">
+              <div className="stat">
+                <b>{running}</b>
+                <span>ligados</span>
+              </div>
+              <div className="stat">
+                <b>{models.length}</b>
+                <span>modelos</span>
+              </div>
+              <div className="stat">
+                <b>{models.filter(({ m }) => m.loaded).length}</b>
+                <span>na memória</span>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {tab === "usage" ? (
-        <UsageView snapshot={snapshot} metrics={metrics} />
+        <PerformanceView snapshot={snapshot} metrics={metrics} />
       ) : !snapshot ? (
         <p className="empty">Conectando ao daemon…</p>
       ) : (

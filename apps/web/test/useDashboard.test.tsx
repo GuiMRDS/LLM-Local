@@ -11,9 +11,8 @@ import {
   diffRuntimes,
   gaugeFraction,
   loadedBytes,
-  usageTiles,
-  agentUsage,
 } from "../src/logic/present.ts";
+import { formatRate, formatUptime, niceMax, perfResources } from "../src/logic/performance.ts";
 
 function fakeClient() {
   let handlers: DaemonHandlers | null = null;
@@ -199,40 +198,75 @@ describe("session events", () => {
   });
 });
 
-describe("real-time usage", () => {
-  const sample = (cpu: number, ollamaCpu: number): Metrics => ({
-    at: "2026-01-01T00:00:00Z",
-    cpu: { percent: cpu, cores: 12 },
-    ram: { totalBytes: 16e9, usedBytes: 4e9 },
-    gpu: { name: "GPU X", percent: null, vramTotalBytes: 8e9, vramUsedBytes: 2e9 },
-    runtimes: [{ runtimeId: "ollama", processes: 2, cpuPercent: ollamaCpu, memoryBytes: 1e9 }],
+describe("Desempenho (Task Manager view)", () => {
+  const sample = (sec: number, cpu: number, ollamaCpu: number): Metrics => ({
+    at: new Date(Date.UTC(2026, 0, 1, 0, 0, sec)).toISOString(),
+    cpu: { percent: cpu, cores: 12, physicalCores: 6, name: "Ryzen", speedGhz: 3.5, baseGhz: 3.6 },
+    system: { processes: 300, threads: 5000, handles: 170000, uptimeSeconds: 90061 },
+    ram: {
+      totalBytes: 16e9,
+      usedBytes: 4e9,
+      committedBytes: 8e9,
+      commitLimitBytes: 20e9,
+      cachedBytes: 2e9,
+    },
+    disk: { percent: 3, readBytesPerSec: 1000, writeBytesPerSec: 0 },
+    network: { sendBytesPerSec: 1000, receiveBytesPerSec: 50_000 },
+    gpu: {
+      name: "GPU X",
+      percent: 7,
+      vramTotalBytes: 8e9,
+      vramUsedBytes: 2e9,
+      sharedUsedBytes: 1e8,
+    },
+    runtimes: [
+      {
+        runtimeId: "ollama",
+        processes: 2,
+        cpuPercent: ollamaCpu,
+        memoryBytes: 1e9,
+        gpuPercent: 40,
+        vramBytes: 5e9,
+      },
+    ],
   });
 
-  it("usageTiles shows the latest reading and keeps gaps as null", () => {
-    const tiles = usageTiles([sample(10, 1), sample(30, 5)]);
-    expect(tiles.map((t) => [t.key, t.percent])).toEqual([
-      ["cpu", 30],
-      ["ram", 25],
-      ["gpu", null],
-      ["vram", 25],
+  it("formats like Task Manager", () => {
+    expect(formatUptime(90061)).toBe("1:01:01:01");
+    expect(formatRate(50_000)).toBe("400 Kbps");
+    expect(formatRate(1000)).toBe("8.0 Kbps");
+    expect(niceMax(420_000, 1e5)).toBe(500_000);
+    expect(niceMax(10, 1e5)).toBe(1e5);
+  });
+
+  it("lists machine resources then each installed runtime, graphs over the last 60 s", () => {
+    const metrics = [sample(0, 50, 1), sample(70, 10, 2), sample(100, 30, 5)];
+    const rs = perfResources(metrics, [
+      runtime(),
+      runtime({ id: "lmstudio", state: "not_installed" }),
     ]);
-    expect(tiles[0]!.history).toEqual([10, 30]);
-    expect(tiles[2]!.history).toEqual([null, null]);
-    expect(usageTiles([])).toEqual([]);
-  });
-
-  it("agentUsage joins each installed runtime with its processes", () => {
-    const [a] = agentUsage([runtime()], [sample(10, 1), sample(30, 5)]);
-    expect(a).toMatchObject({ cpuPercent: 5, memoryBytes: 1e9, processes: 2, cpuHistory: [1, 5] });
-    expect(agentUsage([runtime({ state: "not_installed" })], [])).toEqual([]);
+    expect(rs.map((r) => r.key)).toEqual(["cpu", "ram", "disk", "net", "gpu", "agent:ollama"]);
+    const cpu = rs[0]!;
+    expect(cpu.graph.series[0]!.points.map((p) => p.v)).toEqual([10, 30]); // sample at 0 s is out of the window
+    expect(cpu.stats.find((s) => s.label === "Tempo ativo")!.value).toBe("1:01:01:01");
+    expect(rs[1]!.bar!.parts.map((p) => [p.label, p.value])).toEqual([
+      ["Em uso", 4e9],
+      ["Em cache", 2e9],
+      ["Livre", 10e9],
+    ]);
+    expect(rs[3]!.graph.maxLabel).toBe("500 Kbps");
+    const agent = rs[5]!;
+    expect(agent).toMatchObject({ group: "agent", name: "Ollama", summary: "5.0%  5.6 GB" });
+    expect(agent.stats.find((s) => s.label === "VRAM")!.value).toBe("4.7 GB");
+    expect(perfResources([], [])).toEqual([]);
   });
 
   it("useDashboard keeps the metrics history in order", () => {
     const f = fakeClient();
     const { result } = renderHook(() => useDashboard(f.client));
     act(() => {
-      f.handlers.onMetrics?.(sample(1, 0));
-      f.handlers.onMetrics?.(sample(2, 0));
+      f.handlers.onMetrics?.(sample(1, 1, 0));
+      f.handlers.onMetrics?.(sample(2, 2, 0));
     });
     expect(result.current.metrics.map((m) => m.cpu.percent)).toEqual([1, 2]);
   });

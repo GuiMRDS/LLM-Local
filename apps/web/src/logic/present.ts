@@ -1,4 +1,4 @@
-import type { Metrics, Model, ModelKind, RuntimeState, RuntimeView } from "@llm-local/shared";
+import type { Model, ModelKind, RuntimeState, RuntimeView } from "@llm-local/shared";
 
 /** Pure presentation rules, shared by any visual design. */
 
@@ -129,93 +129,4 @@ export function diffRuntimes(prev: RuntimeView[] | null, next: RuntimeView[]): D
     }
   }
   return out;
-}
-
-/** used/total as 0..100, or null when either side is unknown. */
-export function percentOf(used: number | null, total: number | null): number | null {
-  return used === null || total === null || total <= 0 ? null : Math.min(100, (used / total) * 100);
-}
-
-/** One number per sample, oldest first (null where the OS had no reading). */
-export function series(metrics: Metrics[], pick: (m: Metrics) => number | null): (number | null)[] {
-  return metrics.map(pick);
-}
-
-export interface UsageTile {
-  key: "cpu" | "ram" | "gpu" | "vram";
-  label: string;
-  percent: number | null;
-  detail: string;
-  history: (number | null)[];
-}
-
-/** The four machine tiles of the "Uso" dashboard, from the latest sample and its history. */
-export function usageTiles(metrics: Metrics[]): UsageTile[] {
-  const m = metrics[metrics.length - 1];
-  if (!m) return [];
-  const ram = (x: Metrics) => percentOf(x.ram.usedBytes, x.ram.totalBytes);
-  const vram = (x: Metrics) => percentOf(x.gpu.vramUsedBytes, x.gpu.vramTotalBytes);
-  return [
-    {
-      key: "cpu",
-      label: "CPU",
-      percent: m.cpu.percent,
-      detail: `${m.cpu.cores} núcleos`,
-      history: series(metrics, (x) => x.cpu.percent),
-    },
-    {
-      key: "ram",
-      label: "RAM",
-      percent: ram(m),
-      detail: `${formatBytes(m.ram.usedBytes)} de ${formatBytes(m.ram.totalBytes)}`,
-      history: series(metrics, ram),
-    },
-    {
-      key: "gpu",
-      label: "GPU",
-      percent: m.gpu.percent,
-      detail: m.gpu.name ?? "sem leitura neste sistema",
-      history: series(metrics, (x) => x.gpu.percent),
-    },
-    {
-      key: "vram",
-      label: "VRAM",
-      percent: vram(m),
-      detail:
-        m.gpu.vramUsedBytes === null
-          ? "sem leitura neste sistema"
-          : `${formatBytes(m.gpu.vramUsedBytes)} de ${formatBytes(m.gpu.vramTotalBytes)}`,
-      history: series(metrics, vram),
-    },
-  ];
-}
-
-export interface AgentUsage {
-  runtime: RuntimeView;
-  cpuPercent: number;
-  memoryBytes: number;
-  processes: number;
-  modelBytes: number;
-  cpuHistory: (number | null)[];
-}
-
-/** Each installed Runtime (the local "agent") with its processes' live usage. */
-export function agentUsage(runtimes: RuntimeView[], metrics: Metrics[]): AgentUsage[] {
-  const last = metrics[metrics.length - 1];
-  return runtimes
-    .filter((r) => r.state !== "not_installed")
-    .map((r) => {
-      const u = last?.runtimes.find((x) => x.runtimeId === r.id);
-      return {
-        runtime: r,
-        cpuPercent: u?.cpuPercent ?? 0,
-        memoryBytes: u?.memoryBytes ?? 0,
-        processes: u?.processes ?? 0,
-        modelBytes: loadedBytes(r),
-        cpuHistory: series(
-          metrics,
-          (x) => x.runtimes.find((y) => y.runtimeId === r.id)?.cpuPercent ?? 0,
-        ),
-      };
-    });
 }
