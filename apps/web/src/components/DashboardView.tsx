@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Action, Metrics, Notice, Snapshot } from "@llm-local/shared";
 import type { TimedEvent } from "../hooks/useDashboard.ts";
 import { formatBytes } from "../logic/present.ts";
-import { EventTicker } from "./EventTicker.tsx";
+import { ActivityMenu } from "./ActivityMenu.tsx";
 import { GaugeDefs } from "./Gauge.tsx";
 import { ModelRow } from "./ModelRow.tsx";
 import { NoticeList } from "./NoticeList.tsx";
@@ -83,11 +83,15 @@ export function DashboardView({
             Desempenho
           </button>
         </nav>
-        <span className={`live ${connected ? "" : "off"}`}>
+        <span
+          className={`live ${connected ? "" : "off"}`}
+          title={connected ? "Conectado ao daemon em 127.0.0.1:4317" : undefined}
+        >
           <i />
-          {connected ? "ao vivo · 127.0.0.1:4317" : "sem conexão com o daemon"}
+          {connected ? "ao vivo" : "sem conexão"}
         </span>
         <span className="spacer" />
+        <ActivityMenu events={events} />
         {snapshot && (
           <div className="ram">
             <span className="label">RAM</span>
@@ -193,8 +197,6 @@ export function DashboardView({
               ))
             )}
           </section>
-
-          <EventTicker events={events} />
         </>
       )}
       <NoticeList notices={notices} onDismiss={onDismissNotice} />
