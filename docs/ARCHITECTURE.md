@@ -162,7 +162,11 @@ Visual (props in, callbacks out; the Reator DS in `styles.css`):
 
 - `DashboardView` (top bar, tabs, full-screen layout), `RuntimeCard`, `Gauge`, `ModelRow`, `ActivityMenu`, `PerformanceView` + `PerfChart`, `HistoryView`, `NoticeList`, `Icon`.
 
-Each tab fits the viewport (no page scroll) from ~900×600 up; long lists scroll inside their panel; below that the page scrolls normally. Text tokens meet WCAG AA contrast.
+Each tab fits the viewport (no page scroll) from ~900×600 up; long lists scroll inside their panel; below that the page scrolls normally.
+
+Accessibility: the tabs follow the WAI-ARIA tabs pattern (`tablist`/`tab`/`tabpanel`, `aria-selected`, roving tabindex, arrow keys and Home/End); filter chips expose `aria-pressed`; every Desempenho chart has a "Tabela" toggle with the same 60 s of values; `:focus-visible` draws a yellow DS ring; text tokens meet WCAG AA contrast on every surface.
+
+Numbers are written in Brazilian Portuguese everywhere through one formatter (`fmtNum` in `logic/present.ts`: "5,2 GB", "164.716"); the Daemon writes history text the same way.
 
 ### Desktop (`apps/desktop`)
 
@@ -177,10 +181,12 @@ Tray (ADR-0007): closing the window hides it and the app stays in the tray ("Abr
 ```
 apps/daemon     Fastify server, wires real Providers, Metrics and the ActivityLog
 apps/web        React + Vite UI (logic in api/hooks/logic, visual in components + styles.css)
-apps/desktop    Electron shell (+ assets/ icon)
+apps/desktop    Electron shell: window, tray (+ assets/ icon)
 packages/shared zod schemas + types for the Daemon API
 packages/core   RuntimeProvider, Supervisor, adapters, CommandRunner, metrics, activity
 design/         Reator design system (plain HTML/CSS/JS, offline)
+docs/           this file, ADRs (index in docs/README.md)
+.github/        CI workflow
 ```
 
 ## Vertical slices
@@ -197,4 +203,19 @@ Each slice ends with something visible and tests at the interface of the modules
 8. **Activity history**: ActivityLog in the Daemon with durations and busy time, `activity` SSE, top-bar Atividade menu, Histórico tab with clear.
 9. **Full-screen layout + accessibility**: every tab fits the viewport, AA contrast tokens.
 
-Integration tests against the real Runtimes run only with `INTEGRATION=1`.
+10. **Hardening**: CI on Windows with screen tests and real-process tests; Runtimes started outside the Daemon's tree (ADR-0006); numbers in pt-BR; desktop tray and the installer plan (ADR-0007); accessibility (tabs, chart tables, focus).
+
+## Testing and CI
+
+| Layer               | What                                                                                                                                                                                                           | Where                                           |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Presenters and hook | pure rules (`present`, `performance`, `history`), `useDashboard` against a fake `DaemonClient`                                                                                                                 | `apps/web/test/useDashboard.test.tsx`           |
+| Screens             | the real components rendered in jsdom and driven by role and accessible name (buttons send the right Action, tabs and arrow keys, Atividade unread count, Limpar asks first, chart tables)                     | `apps/web/test/components.test.tsx`             |
+| Core                | Supervisor with `FakeProvider`; Ollama and LM Studio adapters against a fake HTTP server serving payloads captured from the real Runtimes; metrics parsing; ActivityLog with a fake clock and a real temp file | `packages/core/test/`                           |
+| Daemon              | HTTP API, guards (Host, JSON), SSE, metrics and activity endpoints                                                                                                                                             | `apps/daemon/test/`                             |
+| Windows only        | real processes through `NodeCommandRunner` (the Runtime's parent is not the test process; a crash reports its stderr) and the real PowerShell/CIM metrics loop                                                 | `packages/core/test/*.windows.test.ts`          |
+| Real Runtime        | Ollama start → load → unload → stop, only with `INTEGRATION=1`                                                                                                                                                 | `packages/core/test/ollama.integration.test.ts` |
+
+CI (`.github/workflows/ci.yml`) runs on every push, on `windows-latest` with Node 24: `npm ci` (Electron's binary skipped), typecheck, lint, format check, `npm test` (everything above except the real-Runtime test) and build. Locally, Husky + lint-staged run ESLint and Prettier on staged files before every commit.
+
+Not automated: the Electron window and tray (checked by hand), and anything needing a real Ollama or LM Studio in CI.
