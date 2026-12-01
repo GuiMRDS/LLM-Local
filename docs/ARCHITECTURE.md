@@ -170,6 +170,8 @@ Each tab fits the viewport (no page scroll) from ~900×600 up; long lists scroll
 
 The window uses the Reator look: `assets/icon.ico|png|svg`, graphite background (no white flash), hidden title bar with tinted native buttons (`titleBarOverlay`); with `?shell=desktop` the UI makes its top bar the drag region. Sandbox, context isolation, no permissions, external links go to the OS browser.
 
+Tray (ADR-0007): closing the window hides it and the app stays in the tray ("Abrir LLM Local", "Sair"), so the Daemon keeps measuring; a second launch shows the window. Packaging is decided in ADR-0007 and deferred.
+
 ## Repo layout
 
 ```
