@@ -72,6 +72,8 @@ export const Action = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("stop"), runtimeId: z.string() }),
   z.object({ kind: z.literal("load"), runtimeId: z.string(), modelId: z.string() }),
   z.object({ kind: z.literal("unload"), runtimeId: z.string(), modelId: z.string() }),
+  /** Stops whatever is starting the Runtime or loading a model on it, and undoes it. */
+  z.object({ kind: z.literal("cancel"), runtimeId: z.string() }),
 ]);
 export type Action = z.infer<typeof Action>;
 
@@ -85,7 +87,14 @@ export const Notice = z.object({
 export type Notice = z.infer<typeof Notice>;
 
 export const ApiError = z.object({
-  error: z.enum(["conflict", "not_found", "not_allowed", "action_failed", "bad_request"]),
+  error: z.enum([
+    "conflict",
+    "not_found",
+    "not_allowed",
+    "action_failed",
+    "cancelled",
+    "bad_request",
+  ]),
   message: z.string(),
 });
 export type ApiError = z.infer<typeof ApiError>;
@@ -105,6 +114,7 @@ export const SSE_EVENTS = {
   notice: "notice",
   metrics: "metrics",
   activity: "activity",
+  servers: "servers",
 } as const;
 
 export const ActivityKind = z.enum([
@@ -197,3 +207,22 @@ export const Metrics = z.object({
   runtimes: z.array(RuntimeUsage),
 });
 export type Metrics = z.infer<typeof Metrics>;
+
+export const ServerApi = z.enum(["ollama", "openai"]);
+export type ServerApi = z.infer<typeof ServerApi>;
+
+/** A local AI server found on a well-known port, or an address the user added. */
+export const LocalServer = z.object({
+  /** Base address, e.g. http://127.0.0.1:11434. */
+  url: z.string(),
+  name: z.string(),
+  source: z.enum(["known", "manual"]),
+  /** Set when the Daemon also controls it (Controle tab). */
+  runtimeId: z.string().nullable(),
+  online: z.boolean(),
+  apis: z.array(ServerApi),
+  version: z.string().nullable(),
+  models: z.array(z.string()),
+  checkedAt: z.string(),
+});
+export type LocalServer = z.infer<typeof LocalServer>;

@@ -6,14 +6,15 @@
 
 ## Decisões (ADRs)
 
-| #                                                             | Decisão                                                                                                                               | Situação                         |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| [0001](adr/0001-electron-as-thin-desktop-shell.md)            | O desktop é uma casca fina do Electron sobre a mesma UI web.                                                                          | Em vigor                         |
-| [0002](adr/0002-standalone-daemon-on-fixed-localhost-port.md) | Um daemon independente em `127.0.0.1:4317` é o único que fala com os runtimes; o desktop adota ou inicia.                             | Em vigor                         |
-| [0003](adr/0003-runtime-on-off-semantics.md)                  | "Ligado" = a API responde. Como cada runtime liga/desliga (Ollama por `serve`/kill; LM Studio por `lms`), e observar nunca usa `lms`. | Em vigor                         |
-| [0004](adr/0004-activity-history-kept-by-the-daemon.md)       | O histórico é calculado e guardado pelo daemon, em disco, com `lastId` para os ids nunca voltarem.                                    | Em vigor                         |
-| [0005](adr/0005-windows-metrics-from-one-cim-loop.md)         | Métricas do Windows vêm de um único laço PowerShell/CIM de longa duração.                                                             | Em vigor                         |
-| [0006](adr/0006-runtimes-start-outside-the-daemon-tree.md)    | Runtimes são iniciados por um lançador, fora da árvore de processos do daemon.                                                        | Em vigor                         |
-| [0007](adr/0007-desktop-packaging-and-tray.md)                | Desktop na bandeja (feito) e o plano do instalador: electron-builder, NSIS + portátil, por usuário, updates.                          | Bandeja feita; instalador adiado |
+| #                                                             | Decisão                                                                                                                               | Situação                                        |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [0001](adr/0001-electron-as-thin-desktop-shell.md)            | O desktop é uma casca fina do Electron sobre a mesma UI web.                                                                          | Em vigor                                        |
+| [0002](adr/0002-standalone-daemon-on-fixed-localhost-port.md) | Um daemon independente em `127.0.0.1:4317` é o único que fala com os runtimes; o desktop adota ou inicia.                             | Em vigor                                        |
+| [0003](adr/0003-runtime-on-off-semantics.md)                  | "Ligado" = a API responde. Como cada runtime liga/desliga (Ollama por `serve`/kill; LM Studio por `lms`), e observar nunca usa `lms`. | Em vigor                                        |
+| [0004](adr/0004-activity-history-kept-by-the-daemon.md)       | O histórico é calculado e guardado pelo daemon, em disco, com `lastId` para os ids nunca voltarem.                                    | Em vigor                                        |
+| [0005](adr/0005-windows-metrics-from-one-cim-loop.md)         | Métricas do Windows vêm de um único laço PowerShell/CIM de longa duração.                                                             | Em vigor                                        |
+| [0006](adr/0006-runtimes-start-outside-the-daemon-tree.md)    | Runtimes são iniciados por um lançador com console oculto (sem janelas de terminal), fora da árvore do daemon.                        | Em vigor                                        |
+| [0007](adr/0007-desktop-packaging-and-tray.md)                | Desktop na bandeja (feito) e o plano do instalador: electron-builder, NSIS + portátil, por usuário, updates.                          | Bandeja feita; instalador adiado                |
+| [0008](adr/0008-any-machine-server-optional.md)               | IA local em qualquer máquina (Windows, Linux, macOS); servidor é opção, rede opcional e desligada por padrão.                         | Decidido; adiado para o final, com o instalador |
 
 Novas decisões difíceis de reverter ganham um ADR novo, numerado em sequência; um ADR substituído continua no histórico e aponta para o que o substitui.

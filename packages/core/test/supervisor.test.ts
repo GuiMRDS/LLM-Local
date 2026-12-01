@@ -222,4 +222,56 @@ describe("RuntimeSupervisor", () => {
     await sup.start();
     expect(rt(sup).models[0]!.kind).toBe("embedding");
   });
+
+  it("Cancelar while starting: the start is undone, the Runtime stays off, no error", async () => {
+    const p = new FakeProvider();
+    let notices: Notice[];
+    ({ sup, notices } = setup([p]));
+    await sup.start();
+    p.hold("start");
+    const starting = sup.perform({ kind: "start", runtimeId: "fake" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rt(sup)).toMatchObject({ state: "starting", pendingAction: { kind: "start" } });
+
+    await sup.perform({ kind: "cancel", runtimeId: "fake" });
+    await expect(starting).rejects.toMatchObject({ code: "cancelled" });
+    expect(rt(sup)).toMatchObject({ state: "stopped", pendingAction: null, error: null });
+    expect(p.running).toBe(false);
+    expect(p.calls).toContain("cancelled:start");
+    expect(notices.map((n) => [n.level, n.message])).toEqual([
+      ["info", "Cancelado: ligar (Fake)."],
+    ]);
+  });
+
+  it("Cancelar while loading: the model ends out of memory and the Runtime keeps running", async () => {
+    const p = new FakeProvider({ running: true });
+    ({ sup } = setup([p]));
+    await sup.start();
+    p.hold("load");
+    const loading = sup.perform({ kind: "load", runtimeId: "fake", modelId: "chat-1" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rt(sup).pendingAction).toEqual({ kind: "load", modelId: "chat-1" });
+
+    await sup.perform({ kind: "cancel", runtimeId: "fake" });
+    await expect(loading).rejects.toMatchObject({ code: "cancelled" });
+    expect(rt(sup)).toMatchObject({ state: "running", pendingAction: null });
+    expect(rt(sup).models.find((m) => m.id === "chat-1")!.loaded).toBeNull();
+  });
+
+  it("Cancelar only applies to a start or a load in progress", async () => {
+    const p = new FakeProvider({ running: true });
+    ({ sup } = setup([p]));
+    await sup.start();
+    await expect(sup.perform({ kind: "cancel", runtimeId: "fake" })).rejects.toMatchObject({
+      code: "not_allowed",
+    });
+    p.hold("stop");
+    const stopping = sup.perform({ kind: "stop", runtimeId: "fake" });
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(sup.perform({ kind: "cancel", runtimeId: "fake" })).rejects.toMatchObject({
+      code: "not_allowed",
+    });
+    p.release("stop");
+    await stopping;
+  });
 });

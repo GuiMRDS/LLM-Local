@@ -58,7 +58,16 @@ export function ModelRow({ runtime, model: m, index, onAction }: ModelRowProps) 
         <span className="mem-text">{memText}</span>
       </div>
       <div style={{ textAlign: "right" }}>
-        {c.loaded ? (
+        {c.pending === "loading" ? (
+          <button
+            className="btn sm danger"
+            onClick={() => onAction({ kind: "cancel", runtimeId: runtime.id })}
+            title="Interrompe o carregamento e libera a memória. O arquivo do modelo não é afetado."
+          >
+            <Icon name="x" size={14} />
+            Cancelar
+          </button>
+        ) : c.loaded ? (
           <button
             className="btn sm"
             disabled={!c.canUnload}

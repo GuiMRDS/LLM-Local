@@ -6,6 +6,8 @@ import {
   createActivityLog,
   createFileActivityStore,
   createFileModelCache,
+  createFileServerStore,
+  createServerDirectory,
   resolveDataDir,
   createMetricsMonitor,
   createNodeMetricsSource,
@@ -64,6 +66,11 @@ const activity = createActivityLog({
   store: createFileActivityStore(path.join(dataDir, "activity.json")),
 });
 
+// Local AI servers: well-known ports of this machine + addresses the user added.
+const servers = createServerDirectory({
+  store: createFileServerStore(path.join(dataDir, "servers.json")),
+});
+
 const supervisor = createSupervisor({
   providers: [
     new OllamaProvider({
@@ -97,7 +104,15 @@ async function alreadyRunning(): Promise<boolean> {
 }
 
 async function main() {
-  const app = await buildServer({ supervisor, metrics, activity, webDir, port, version: VERSION });
+  const app = await buildServer({
+    supervisor,
+    metrics,
+    activity,
+    servers,
+    webDir,
+    port,
+    version: VERSION,
+  });
   try {
     await app.listen({ host: HOST, port });
   } catch (err) {
@@ -123,12 +138,14 @@ async function main() {
   // Busy time per loaded model comes from the Runtime processes' GPU/CPU.
   metrics.subscribe((m) => activity.observeUsage(m.runtimes));
   metrics.start();
+  await servers.start();
   console.log(`reator-llm-local ouvindo em http://${HOST}:${port}`);
   if (!existsSync(webDir)) console.log(`(UI não encontrada em ${webDir}; rode npm run build)`);
 
   const shutdown = async () => {
     // Runtimes keep running: the Daemon going away is not "stop".
     metrics.stop();
+    servers.stop();
     await supervisor.dispose();
     await activity.flush();
     await app.close();

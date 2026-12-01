@@ -1,3 +1,4 @@
+import { ActionCancelledError } from "../errors.ts";
 import { access, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { ModelKind } from "@reator-llm-local/shared";
@@ -201,7 +202,7 @@ export class OllamaProvider implements RuntimeProvider {
     return models.sort((a, b) => a.id.localeCompare(b.id));
   }
 
-  async start(): Promise<void> {
+  async start(signal?: AbortSignal): Promise<void> {
     const exe = this.exePath ?? (await this.detect()).path;
     if (!exe) throw new Error("ollama.exe não encontrado.");
     this.crash = null;
@@ -223,7 +224,15 @@ export class OllamaProvider implements RuntimeProvider {
     const up = await waitFor(async () => exitedEarly !== null || (await this.isUp()), {
       timeoutMs: this.t.startMs,
       intervalMs: this.pollMs,
+      signal,
     });
+    if (signal?.aborted) {
+      // "Cancelar": take down only the process this start spawned (and its children).
+      own.killedByUs = true;
+      if (child.pid) await this.opts.runner.killTree(child.pid);
+      if (this.own === own) this.own = null;
+      throw new ActionCancelledError();
+    }
     if (exitedEarly) throw new Error(exitedEarly);
     if (!up) {
       own.killedByUs = true;
@@ -251,8 +260,16 @@ export class OllamaProvider implements RuntimeProvider {
     if (!(await down())) throw new Error(`Ollama ainda responde após ${this.t.stopMs / 1000}s.`);
   }
 
-  async load(modelId: string): Promise<void> {
-    await this.setKeepAlive(modelId, -1);
+  async load(modelId: string, signal?: AbortSignal): Promise<void> {
+    try {
+      await this.setKeepAlive(modelId, -1, signal);
+    } catch (err) {
+      if (!signal?.aborted) throw err;
+      // "Cancelar": Ollama may finish loading anyway; ask it to drop the model from memory.
+      // Only memory is touched, never the model files.
+      await this.setKeepAlive(modelId, 0).catch(() => {});
+      throw new ActionCancelledError();
+    }
   }
 
   async unload(modelId: string): Promise<void> {
@@ -260,7 +277,7 @@ export class OllamaProvider implements RuntimeProvider {
   }
 
   /** keep_alive -1 = stay loaded until unloaded (ADR-0003); 0 = unload now. */
-  private async setKeepAlive(modelId: string, keepAlive: number) {
+  private async setKeepAlive(modelId: string, keepAlive: number, signal?: AbortSignal) {
     const models = await this.listModels();
     const kind = models.find((m) => m.id === modelId)?.kind;
     if (kind === "embedding") {
@@ -268,12 +285,14 @@ export class OllamaProvider implements RuntimeProvider {
         `${this.base}/api/embed`,
         { model: modelId, input: [], keep_alive: keepAlive },
         this.t.loadMs,
+        signal,
       );
     } else {
       await postJson(
         `${this.base}/api/generate`,
         { model: modelId, keep_alive: keepAlive },
         this.t.loadMs,
+        signal,
       );
     }
   }

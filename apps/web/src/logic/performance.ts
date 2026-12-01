@@ -296,6 +296,71 @@ export function perfResources(metrics: Metrics[], runtimes: RuntimeView[]): Perf
     });
   }
 
+  // "Toda a IA": every Runtime together, against the whole machine (selected by default).
+  const installed = runtimes.filter((r) => r.state !== "not_installed");
+  if (installed.length) {
+    const sum = (x: Metrics, pick: (u: Metrics["runtimes"][number]) => number | null) =>
+      x.runtimes.reduce((t, u) => t + (u.processes ? (pick(u) ?? 0) : 0), 0);
+    const aiGpu = (x: Metrics) =>
+      Math.min(
+        100,
+        sum(x, (u) => u.gpuPercent),
+      );
+    const aiCpu = (x: Metrics) => sum(x, (u) => u.cpuPercent);
+    const aiVram = (x: Metrics) => sum(x, (u) => u.vramBytes);
+    const aiMem = (x: Metrics) => sum(x, (u) => u.memoryBytes);
+    const on = installed.filter((r) => r.state === "running");
+    const live = m.runtimes.some((u) => u.processes > 0);
+    const inMemory = installed.flatMap((r) => r.models.filter((x) => x.loaded));
+    out.push({
+      key: "agent:all",
+      group: "agent",
+      name: "Toda a IA",
+      device: on.length
+        ? `${on.length} servidor${on.length === 1 ? "" : "es"} ligado${on.length === 1 ? "" : "s"}`
+        : "nenhum servidor de IA ligado",
+      level: live ? aiGpu(m) : null,
+      readout: live
+        ? {
+            value: pct(aiGpu(m)),
+            caption: `da GPU · máquina toda ${pct(m.gpu.percent)} · VRAM ${formatBytes(aiVram(m))}`,
+          }
+        : { value: "—", caption: "ligue um servidor no Controle" },
+      summary: live ? `GPU ${pct(aiGpu(m))}  CPU ${fmtNum(aiCpu(m), 1)}%` : "nada ligado",
+      // The AI's share next to the whole machine, same % axis.
+      graph: percentGraph("% de utilização da GPU", [
+        line(ms, "IA", aiGpu),
+        line(ms, "Máquina toda", (x) => x.gpu.percent, true),
+      ]),
+      extra:
+        vramTotal === null
+          ? null
+          : {
+              title: "Memória dedicada da GPU (VRAM)",
+              maxLabel: formatBytes(vramTotal),
+              max: vramTotal,
+              series: [
+                line(ms, "IA", aiVram),
+                line(ms, "Máquina toda", (x) => x.gpu.vramUsedBytes, true),
+              ],
+              format: formatBytes,
+            },
+      bar: null,
+      stats: [
+        { label: "GPU da IA", value: live ? pct(aiGpu(m)) : "—" },
+        { label: "CPU da IA", value: live ? `${fmtNum(aiCpu(m), 1)}%` : "—" },
+        { label: "VRAM da IA", value: live ? formatBytes(aiVram(m)) : "—" },
+        { label: "Memória da IA", value: live ? formatBytes(aiMem(m)) : "—" },
+        { label: "Servidores ligados", value: String(on.length) },
+        {
+          label: "Modelos na memória",
+          value: inMemory.length ? String(inMemory.length) : "0",
+        },
+      ],
+      specs: installed.map((r): [string, string] => [r.displayName, stateLabel[r.state]]),
+    });
+  }
+
   for (const r of runtimes) {
     if (r.state === "not_installed") continue;
     const usage = (x: Metrics) => x.runtimes.find((u) => u.runtimeId === r.id);

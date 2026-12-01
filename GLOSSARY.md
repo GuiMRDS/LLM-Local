@@ -35,8 +35,11 @@ _Avoid_: modelo ativo, modelo rodando
 ## Controle
 
 **Ação** (_Action_):
-Uma das operações fixas que o usuário pode pedir: ligar ou desligar um Runtime, carregar ou descarregar um Modelo. Nenhuma outra operação é executada nos Runtimes.
+Uma das operações fixas que o usuário pode pedir: ligar ou desligar um Runtime, carregar ou descarregar um Modelo, ou cancelar. Nenhuma outra operação é executada nos Runtimes.
 _Avoid_: comando
+
+**Cancelar** (_cancel_):
+Interromper um Runtime que está ligando ou um Modelo que está carregando, desfazendo o que já começou: o processo iniciado é encerrado, o Modelo sai da memória. Nunca toca nos arquivos do Modelo. Só existe enquanto algo está ligando ou carregando.
 
 **Daemon** (_Daemon_):
 O processo local que é o único dono dos Providers. A interface só vê os Runtimes por meio dele.
@@ -66,6 +69,13 @@ _Avoid_: log, eventos da sessão
 
 **Tempo na memória**:
 Quanto tempo uma Instância carregada existiu, de "carregado" até "saiu da memória".
+
+**Servidor local** (_LocalServer_):
+Qualquer servidor de IA que responde a uma API conhecida (a do Ollama ou a compatível com OpenAI), nesta máquina ou em outra cujo endereço o usuário adicionou. Pode ou não ser um Runtime controlado pelo Reator; os que não são aparecem só para leitura.
+_Avoid_: endpoint, host
+
+**Toda a IA**:
+A soma de todos os Runtimes na aba Desempenho, comparada com a máquina inteira: que fatia da GPU, da VRAM e da CPU a IA está usando.
 
 **Tempo em uso**:
 A parte do Tempo na memória em que o Runtime estava de fato trabalhando (GPU acima de 10% ou CPU acima de 20%). É uma estimativa: com dois Modelos do mesmo Runtime carregados, os dois recebem o mesmo tempo.

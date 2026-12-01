@@ -1,5 +1,12 @@
 import { useState } from "react";
-import type { Action, ActivityEvent, Metrics, Notice, Snapshot } from "@reator-llm-local/shared";
+import type {
+  Action,
+  ActivityEvent,
+  LocalServer,
+  Metrics,
+  Notice,
+  Snapshot,
+} from "@reator-llm-local/shared";
 import { formatBytes } from "../logic/present.ts";
 import { ActivityMenu } from "./ActivityMenu.tsx";
 import { GaugeDefs } from "./Gauge.tsx";
@@ -8,6 +15,7 @@ import { NoticeList } from "./NoticeList.tsx";
 import { RuntimeCard } from "./RuntimeCard.tsx";
 import { PerformanceView } from "./PerformanceView.tsx";
 import { HistoryView } from "./HistoryView.tsx";
+import { ServersView } from "./ServersView.tsx";
 
 export interface DashboardViewProps {
   snapshot: Snapshot | null;
@@ -18,12 +26,17 @@ export interface DashboardViewProps {
   onAction: (action: Action) => void;
   onDismissNotice: (id: string) => void;
   onClearHistory: () => void;
+  servers: LocalServer[];
+  onRefreshServers: () => void;
+  onAddServer: (url: string) => Promise<string | null>;
+  onRemoveServer: (url: string) => void;
 }
 
-type Tab = "control" | "usage" | "history";
+type Tab = "control" | "usage" | "servers" | "history";
 const TABS: [Tab, string][] = [
   ["control", "Controle"],
   ["usage", "Desempenho"],
+  ["servers", "Servidores"],
   ["history", "Histórico"],
 ];
 
@@ -62,6 +75,10 @@ export function DashboardView({
   onAction,
   onDismissNotice,
   onClearHistory,
+  servers,
+  onRefreshServers,
+  onAddServer,
+  onRemoveServer,
 }: DashboardViewProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [tab, setTab] = useState<Tab>("control");
@@ -144,6 +161,13 @@ export function DashboardView({
       <main className="view" id="view" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === "usage" ? (
           <PerformanceView snapshot={snapshot} metrics={metrics} />
+        ) : tab === "servers" ? (
+          <ServersView
+            servers={servers}
+            onRefresh={onRefreshServers}
+            onAdd={onAddServer}
+            onRemove={onRemoveServer}
+          />
         ) : tab === "history" ? (
           <HistoryView events={events} snapshot={snapshot} onClear={onClearHistory} />
         ) : !snapshot ? (

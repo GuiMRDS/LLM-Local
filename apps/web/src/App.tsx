@@ -14,6 +14,10 @@ export function App() {
       onAction={(action) => void d.perform(action)}
       onDismissNotice={d.dismissNotice}
       onClearHistory={() => void d.clearActivity()}
+      servers={d.servers}
+      onRefreshServers={() => void d.refreshServers()}
+      onAddServer={d.addServer}
+      onRemoveServer={(url) => void d.removeServer(url)}
     />
   );
 }

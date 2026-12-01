@@ -6,6 +6,7 @@ import { ActivityMenu } from "../src/components/ActivityMenu.tsx";
 import { DashboardView, type DashboardViewProps } from "../src/components/DashboardView.tsx";
 import { HistoryView } from "../src/components/HistoryView.tsx";
 import { PerformanceView } from "../src/components/PerformanceView.tsx";
+import { ServersView } from "../src/components/ServersView.tsx";
 
 const runtime = (over: Partial<RuntimeView> = {}): RuntimeView => ({
   id: "ollama",
@@ -83,6 +84,10 @@ function renderDashboard(over: Partial<DashboardViewProps> = {}) {
     onAction: vi.fn(),
     onDismissNotice: vi.fn(),
     onClearHistory: vi.fn(),
+    servers: [],
+    onRefreshServers: vi.fn(),
+    onAddServer: vi.fn(async () => null),
+    onRemoveServer: vi.fn(),
     ...over,
   };
   render(<DashboardView {...props} />);
@@ -129,6 +134,32 @@ describe("Controle", () => {
     expect(screen.getByRole("heading", { name: "Histórico" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Controle" }));
     expect(screen.getByRole("article", { name: "Ollama" })).toBeTruthy();
+  });
+});
+
+describe("Cancelar", () => {
+  it("while a runtime starts, Desligar becomes Cancelar", () => {
+    const props = renderDashboard({
+      snapshot: snapshot(runtime({ state: "starting", pendingAction: { kind: "start" } })),
+    });
+    const card = screen.getByRole("article", { name: "Ollama" });
+    expect(within(card).queryByRole("button", { name: /Desligar/ })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: /Cancelar/ }));
+    expect(props.onAction).toHaveBeenCalledWith({ kind: "cancel", runtimeId: "ollama" });
+  });
+
+  it("while a model loads, its row offers Cancelar", () => {
+    const props = renderDashboard({
+      snapshot: snapshot(runtime({ pendingAction: { kind: "load", modelId: "qwen3:8b" } })),
+    });
+    const row = screen.getByLabelText("qwen3:8b");
+    fireEvent.click(within(row).getByRole("button", { name: /Cancelar/ }));
+    expect(props.onAction).toHaveBeenCalledWith({ kind: "cancel", runtimeId: "ollama" });
+  });
+
+  it("no Cancelar when nothing is starting or loading", () => {
+    renderDashboard();
+    expect(screen.queryByRole("button", { name: /Cancelar/ })).toBeNull();
   });
 });
 
@@ -195,14 +226,23 @@ describe("Desempenho", () => {
         metrics={[sample(0), sample(30), sample(59)]}
       />,
     );
-    const rail = screen.getByRole("navigation", { name: "Recursos" });
-    for (const name of ["CPU", "Memória", "Disco", "Rede", "GPU 0", "Ollama"]) {
-      expect(within(rail).getByText(name)).toBeTruthy();
+    // Two columns, side by side: the computer and the local AI, each with its own pick.
+    const machine = screen.getByRole("region", { name: "Computador" });
+    const ai = screen.getByRole("region", { name: "IA local" });
+    for (const name of ["CPU", "Memória", "Disco", "Rede", "GPU 0"]) {
+      expect(within(machine).getByText(name, { selector: ".rail-text b" })).toBeTruthy();
     }
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("CPU");
-    fireEvent.click(within(rail).getByText("Ollama"));
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Ollama");
-    expect(screen.getByText("80%", { selector: ".stage-readout b" })).toBeTruthy();
+    for (const name of ["Toda a IA", "Ollama"]) {
+      expect(within(ai).getByText(name, { selector: ".rail-text b" })).toBeTruthy();
+    }
+    expect(within(machine).getByRole("heading", { level: 2 }).textContent).toBe("CPU");
+    expect(within(ai).getByRole("heading", { level: 2 }).textContent).toBe("Toda a IA");
+    // "Toda a IA": the AI's GPU share (80%) against the whole machine.
+    expect(within(ai).getByText("80%", { selector: ".stage-readout b" })).toBeTruthy();
+    fireEvent.click(within(ai).getByText("Ollama", { selector: ".rail-text b" }));
+    expect(within(ai).getByRole("heading", { level: 2 }).textContent).toBe("Ollama");
+    // Picking in one column never changes the other.
+    expect(within(machine).getByRole("heading", { level: 2 }).textContent).toBe("CPU");
   });
 });
 
@@ -210,7 +250,12 @@ describe("Acessibilidade", () => {
   it("tabs are real tabs: selected state, panel link and arrow keys", () => {
     renderDashboard();
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
+    expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual([
+      "true",
+      "false",
+      "false",
+      "false",
+    ]);
     expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe("tab-control");
     fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
     expect(screen.getByRole("tab", { name: "Desempenho" }).getAttribute("aria-selected")).toBe(
@@ -252,5 +297,76 @@ describe("Acessibilidade", () => {
     expect(rows[1]!.textContent).toContain("20%");
     fireEvent.click(screen.getByRole("button", { name: "Gráfico" }));
     expect(screen.queryByRole("table")).toBeNull();
+  });
+});
+
+describe("Servidores", () => {
+  const ollama = {
+    url: "http://127.0.0.1:11434",
+    name: "Ollama",
+    source: "known" as const,
+    runtimeId: "ollama",
+    online: true,
+    apis: ["ollama" as const, "openai" as const],
+    version: "0.32.15",
+    models: ["qwen3:8b", "nomic-embed-text:latest"],
+    checkedAt: "x",
+  };
+  const remote = {
+    ...ollama,
+    url: "http://192.168.0.50:8000",
+    name: "192.168.0.50:8000",
+    source: "manual" as const,
+    runtimeId: null,
+    online: false,
+    apis: [],
+    version: null,
+    models: [],
+  };
+
+  it("checks on open, shows addresses to copy and models; only added ones can be removed", () => {
+    const onRefresh = vi.fn();
+    const onRemove = vi.fn();
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(
+      <ServersView
+        servers={[remote, ollama]}
+        onRefresh={onRefresh}
+        onAdd={vi.fn()}
+        onRemove={onRemove}
+      />,
+    );
+    expect(onRefresh).toHaveBeenCalledOnce();
+
+    const row = screen.getByRole("article", { name: "Ollama" });
+    expect(within(row).getByText("controlado pelo Reator · v0.32.15")).toBeTruthy();
+    expect(within(row).getByText("qwen3:8b")).toBeTruthy();
+    fireEvent.click(within(row).getByRole("button", { name: /Copiar Compatível com OpenAI/ }));
+    expect(writeText).toHaveBeenCalledWith("http://127.0.0.1:11434/v1");
+    expect(within(row).queryByRole("button", { name: /Remover/ })).toBeNull();
+
+    const other = screen.getByRole("article", { name: "192.168.0.50:8000" });
+    expect(within(other).getByText("sem resposta")).toBeTruthy();
+    expect(within(other).getByText(/outra máquina/)).toBeTruthy();
+    fireEvent.click(within(other).getByRole("button", { name: /Remover/ }));
+    expect(onRemove).toHaveBeenCalledWith("http://192.168.0.50:8000");
+  });
+
+  it("adding an invalid address shows the reason next to the field", async () => {
+    const onAdd = vi.fn(async () => "Endereço inválido. Use algo como http://192.168.0.50:11434");
+    render(<ServersView servers={[]} onRefresh={vi.fn()} onAdd={onAdd} onRemove={vi.fn()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: /Endereço/ }), {
+      target: { value: "ftp://x" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar" }));
+    expect(onAdd).toHaveBeenCalledWith("ftp://x");
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Endereço inválido/);
+  });
+
+  it("is a tab of its own", () => {
+    renderDashboard();
+    fireEvent.click(screen.getByRole("tab", { name: "Servidores" }));
+    expect(screen.getByRole("heading", { name: "Servidores" })).toBeTruthy();
   });
 });

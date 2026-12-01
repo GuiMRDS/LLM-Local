@@ -21,6 +21,7 @@ import {
 } from "../src/logic/present.ts";
 import { formatRate, formatUptime, niceMax, perfResources } from "../src/logic/performance.ts";
 import { eventDetails, formatDuration, groupByDay, modelUsage } from "../src/logic/history.ts";
+import { endpointsOf, isLocalAddress, sortServers, sourceLabel } from "../src/logic/servers.ts";
 
 function fakeClient() {
   let handlers: DaemonHandlers | null = null;
@@ -40,6 +41,16 @@ function fakeClient() {
       cleared++;
       if (failWith) throw failWith;
     },
+    async refreshServers() {},
+    async addServer(url) {
+      if (url.startsWith("ftp")) {
+        throw new DaemonError(
+          "bad_request",
+          "Endereço inválido. Use algo como http://192.168.0.50:11434",
+        );
+      }
+    },
+    async removeServer() {},
   };
   return {
     client,
@@ -245,7 +256,15 @@ describe("Desempenho (Task Manager view)", () => {
       runtime(),
       runtime({ id: "lmstudio", state: "not_installed" }),
     ]);
-    expect(rs.map((r) => r.key)).toEqual(["cpu", "ram", "disk", "net", "gpu", "agent:ollama"]);
+    expect(rs.map((r) => r.key)).toEqual([
+      "cpu",
+      "ram",
+      "disk",
+      "net",
+      "gpu",
+      "agent:all",
+      "agent:ollama",
+    ]);
     const cpu = rs[0]!;
     expect(cpu.graph.series[0]!.points.map((p) => p.v)).toEqual([10, 30]); // sample at 0 s is out of the window
     expect(cpu.stats.find((s) => s.label === "Tempo ativo")!.value).toBe("1:01:01:01");
@@ -255,7 +274,9 @@ describe("Desempenho (Task Manager view)", () => {
       ["Livre", 10e9],
     ]);
     expect(rs[3]!.graph.maxLabel).toBe("500 Kbps");
-    const agent = rs[5]!;
+    const agent = rs[6]!;
+    // "Toda a IA" sums every runtime, against the whole machine.
+    expect(rs[5]).toMatchObject({ name: "Toda a IA", group: "agent", device: "1 servidor ligado" });
     expect(agent).toMatchObject({ group: "agent", name: "Ollama", summary: "5,0%  5,6 GB" });
     expect(agent.stats.find((s) => s.label === "VRAM")!.value).toBe("4,7 GB");
     expect(perfResources([], [])).toEqual([]);
@@ -383,5 +404,78 @@ describe("Histórico", () => {
     f.failNext(new DaemonError("network", "Sem conexão com o daemon."));
     await act(() => result.current.clearActivity());
     expect(result.current.notices[0]!.message).toMatch(/limpar o histórico/);
+  });
+});
+
+describe("Servidores (hook and rules)", () => {
+  it("addServer returns the Daemon's message for an invalid address, null when added", async () => {
+    const f = fakeClient();
+    const { result } = renderHook(() => useDashboard(f.client));
+    expect(await result.current.addServer("http://192.168.0.50:11434")).toBeNull();
+    expect(await result.current.addServer("ftp://x")).toMatch(/Endereço inválido/);
+    act(() =>
+      f.handlers.onServers?.([
+        {
+          url: "http://127.0.0.1:11434",
+          name: "Ollama",
+          source: "known",
+          runtimeId: "ollama",
+          online: true,
+          apis: ["ollama", "openai"],
+          version: "0.32.15",
+          models: ["qwen3:8b"],
+          checkedAt: "x",
+        },
+      ]),
+    );
+    expect(result.current.servers.map((s) => s.name)).toEqual(["Ollama"]);
+  });
+
+  it("endpoints, labels and order", () => {
+    const base = {
+      source: "known" as const,
+      runtimeId: null,
+      version: null,
+      models: [],
+      checkedAt: "x",
+    };
+    const ollama = {
+      ...base,
+      url: "http://127.0.0.1:11434",
+      name: "Ollama",
+      runtimeId: "ollama",
+      online: true,
+      apis: ["ollama" as const, "openai" as const],
+    };
+    const remote = {
+      ...base,
+      url: "http://192.168.0.50:8000",
+      name: "192.168.0.50:8000",
+      source: "manual" as const,
+      online: false,
+      apis: [],
+    };
+    const vllm = {
+      ...base,
+      url: "http://127.0.0.1:8000",
+      name: "vLLM",
+      online: true,
+      apis: ["openai" as const],
+    };
+    expect(endpointsOf(ollama)).toEqual([
+      { label: "Compatível com OpenAI", value: "http://127.0.0.1:11434/v1" },
+      { label: "API do Ollama", value: "http://127.0.0.1:11434" },
+    ]);
+    expect([sourceLabel(ollama), sourceLabel(remote), sourceLabel(vllm)]).toEqual([
+      "controlado pelo Reator",
+      "adicionado por você",
+      "descoberto",
+    ]);
+    expect(sortServers([remote, vllm, ollama]).map((s) => s.name)).toEqual([
+      "Ollama",
+      "vLLM",
+      "192.168.0.50:8000",
+    ]);
+    expect([isLocalAddress(ollama.url), isLocalAddress(remote.url)]).toEqual([true, false]);
   });
 });

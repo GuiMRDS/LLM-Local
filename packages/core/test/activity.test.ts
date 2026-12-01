@@ -58,6 +58,20 @@ describe("activity", () => {
     ]);
   });
 
+  it("tells a cancelled start and an interrupted load apart from normal events", () => {
+    const starting = runtime({ state: "starting", pendingAction: { kind: "start" } });
+    expect(diffRuntimes([starting], [runtime({ state: "stopped" })]).map((e) => e.text)).toEqual([
+      "Ollama: inicialização cancelada",
+    ]);
+    expect(diffRuntimes([runtime()], [runtime({ state: "stopped" })]).map((e) => e.text)).toEqual([
+      "Ollama desligado",
+    ]);
+    const loading = runtime({ pendingAction: { kind: "load", modelId: "qwen3:8b" } });
+    expect(diffRuntimes([loading], [runtime()]).map((e) => [e.kind, e.text])).toEqual([
+      ["unloaded", "carregamento de qwen3:8b interrompido"],
+    ]);
+  });
+
   it("keeps events newest first, capped, and tells subscribers", () => {
     const log = createActivityLog({ max: 2, now: () => new Date("2026-01-01T10:00:00Z") });
     const seen: ActivityEvent[][] = [];
