@@ -35,6 +35,9 @@ export interface ModelInfo {
  * - `listModels` works while the Runtime is stopped (fields may be unknown/null).
  * - `start` resolves once the Runtime's API answers; `stop` once it no longer does.
  *   Both throw on failure or timeout.
+ * - `start` and `load` take an AbortSignal (the user's "Cancelar"). On abort they undo what they
+ *   began (kill the process they spawned, free the model from memory) and throw
+ *   ActionCancelledError. Cancelling never touches model files on disk.
  * - Actions only ever run a fixed set of commands.
  */
 export interface RuntimeProvider {
@@ -42,9 +45,9 @@ export interface RuntimeProvider {
   readonly displayName: string;
   detect(): Promise<Detection>;
   status(): Promise<ProviderStatus>;
-  start(): Promise<void>;
+  start(signal?: AbortSignal): Promise<void>;
   stop(): Promise<void>;
   listModels(): Promise<ModelInfo[]>;
-  load(modelId: string): Promise<void>;
+  load(modelId: string, signal?: AbortSignal): Promise<void>;
   unload(modelId: string): Promise<void>;
 }

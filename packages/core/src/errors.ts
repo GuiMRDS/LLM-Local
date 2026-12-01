@@ -16,3 +16,12 @@ export const notFound = (m: string) => new SupervisorError("not_found", m);
 export const notAllowed = (m: string) => new SupervisorError("not_allowed", m);
 /** The Runtime refused or failed the Action. */
 export const actionFailed = (m: string) => new SupervisorError("action_failed", m);
+/** The user cancelled the Action; whatever it had started was undone. */
+export const cancelled = (m: string) => new SupervisorError("cancelled", m);
+
+/** Thrown by a Provider when its `start`/`load` was aborted and has been undone. */
+export class ActionCancelledError extends Error {
+  constructor() {
+    super("cancelado");
+  }
+}

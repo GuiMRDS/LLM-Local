@@ -87,6 +87,15 @@ describe("daemon HTTP API", () => {
     expect(conflict.statusCode).toBe(409);
     provider.release("unload");
     expect((await pending).statusCode).toBe(200);
+
+    // "Cancelar" a load in progress: both requests answer 200, the load says it was cancelled.
+    provider.hold("load");
+    const loading = post({ kind: "load", runtimeId: "ollama", modelId: "chat-1" });
+    await new Promise((r) => setTimeout(r, 10));
+    expect((await post({ kind: "cancel", runtimeId: "ollama" })).statusCode).toBe(200);
+    const cancelledLoad = await loading;
+    expect(cancelledLoad.statusCode).toBe(200);
+    expect(cancelledLoad.json()).toMatchObject({ ok: false, cancelled: true });
   });
 
   it("streams the current snapshot first, then changes and notices over SSE", async () => {

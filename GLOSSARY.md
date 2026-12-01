@@ -35,8 +35,11 @@ _Avoid_: modelo ativo, modelo rodando
 ## Controle
 
 **Ação** (_Action_):
-Uma das operações fixas que o usuário pode pedir: ligar ou desligar um Runtime, carregar ou descarregar um Modelo. Nenhuma outra operação é executada nos Runtimes.
+Uma das operações fixas que o usuário pode pedir: ligar ou desligar um Runtime, carregar ou descarregar um Modelo, ou cancelar. Nenhuma outra operação é executada nos Runtimes.
 _Avoid_: comando
+
+**Cancelar** (_cancel_):
+Interromper um Runtime que está ligando ou um Modelo que está carregando, desfazendo o que já começou: o processo iniciado é encerrado, o Modelo sai da memória. Nunca toca nos arquivos do Modelo. Só existe enquanto algo está ligando ou carregando.
 
 **Daemon** (_Daemon_):
 O processo local que é o único dono dos Providers. A interface só vê os Runtimes por meio dele.

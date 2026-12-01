@@ -1,3 +1,4 @@
+import { ActionCancelledError } from "../errors.ts";
 import type {
   Detection,
   LoadedInstanceInfo,
@@ -70,10 +71,22 @@ export class FakeProvider implements RuntimeProvider {
     this.crash = crashMessage ? { message: crashMessage } : null;
   }
 
-  private async act(action: "start" | "stop" | "load" | "unload", label: string) {
+  private async act(
+    action: "start" | "stop" | "load" | "unload",
+    label: string,
+    signal?: AbortSignal,
+  ) {
     this.calls.push(label);
     if (this.holds.has(action)) {
-      await new Promise<void>((resolve) => this.gates.set(action, resolve));
+      await new Promise<void>((resolve, reject) => {
+        this.gates.set(action, resolve);
+        // A held start/load ends early when cancelled, leaving no trace (like the real ones).
+        signal?.addEventListener("abort", () => {
+          this.gates.delete(action);
+          this.calls.push(`cancelled:${label}`);
+          reject(new ActionCancelledError());
+        });
+      });
     }
     const fail = this.failNext[action];
     if (fail) {
@@ -107,8 +120,8 @@ export class FakeProvider implements RuntimeProvider {
     });
   }
 
-  async start() {
-    await this.act("start", "start");
+  async start(signal?: AbortSignal) {
+    await this.act("start", "start", signal);
     this.running = true;
     this.externallyStarted = false;
     this.crash = null;
@@ -120,8 +133,8 @@ export class FakeProvider implements RuntimeProvider {
     this.loaded.clear();
   }
 
-  async load(modelId: string) {
-    await this.act("load", `load:${modelId}`);
+  async load(modelId: string, signal?: AbortSignal) {
+    await this.act("load", `load:${modelId}`, signal);
     this.loaded.set(modelId, {
       modelId,
       totalBytes: 2000,

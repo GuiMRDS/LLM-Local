@@ -72,6 +72,8 @@ export const Action = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("stop"), runtimeId: z.string() }),
   z.object({ kind: z.literal("load"), runtimeId: z.string(), modelId: z.string() }),
   z.object({ kind: z.literal("unload"), runtimeId: z.string(), modelId: z.string() }),
+  /** Stops whatever is starting the Runtime or loading a model on it, and undoes it. */
+  z.object({ kind: z.literal("cancel"), runtimeId: z.string() }),
 ]);
 export type Action = z.infer<typeof Action>;
 
@@ -85,7 +87,14 @@ export const Notice = z.object({
 export type Notice = z.infer<typeof Notice>;
 
 export const ApiError = z.object({
-  error: z.enum(["conflict", "not_found", "not_allowed", "action_failed", "bad_request"]),
+  error: z.enum([
+    "conflict",
+    "not_found",
+    "not_allowed",
+    "action_failed",
+    "cancelled",
+    "bad_request",
+  ]),
   message: z.string(),
 });
 export type ApiError = z.infer<typeof ApiError>;

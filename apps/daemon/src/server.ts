@@ -28,6 +28,8 @@ const STATUS: Record<ApiError["error"], number> = {
   not_found: 404,
   conflict: 409,
   not_allowed: 422,
+  /** The Action was cancelled by the user before it finished. */
+  cancelled: 409,
   action_failed: 502,
 };
 
@@ -110,6 +112,10 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
       await supervisor.perform(parsed.data);
       return { ok: true };
     } catch (err) {
+      if (err instanceof SupervisorError && err.code === "cancelled") {
+        // The user cancelled it: not an error, so no failed request in the browser.
+        return { ok: false, cancelled: true, message: err.message };
+      }
       if (err instanceof SupervisorError) {
         return reply.code(STATUS[err.code]).send({ error: err.code, message: err.message });
       }

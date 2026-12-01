@@ -12,7 +12,7 @@ export {
   type SupervisorOptions,
   type ModelCache,
 } from "./supervisor.ts";
-export { SupervisorError } from "./errors.ts";
+export { SupervisorError, ActionCancelledError } from "./errors.ts";
 export { createFileModelCache } from "./model-cache.ts";
 export {
   createNodeCommandRunner,

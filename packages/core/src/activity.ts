@@ -66,7 +66,11 @@ export function diffRuntimes(prev: RuntimeView[] | null, next: RuntimeView[]): A
       out.push({
         kind: r.state as ActivityKind,
         runtimeId: r.id,
-        text: `${r.displayName} ${verb}`,
+        // starting → stopped only happens when the user cancels (a failed start ends in error).
+        text:
+          p.state === "starting" && r.state === "stopped"
+            ? `${r.displayName}: inicialização cancelada`
+            : `${r.displayName} ${verb}`,
       });
     }
     for (const m of r.models) {
@@ -88,6 +92,10 @@ export function diffRuntimes(prev: RuntimeView[] | null, next: RuntimeView[]): A
       }
       if (pm.loaded && !m.loaded) {
         out.push({ ...base, kind: "unloaded", text: `${m.id} saiu da memória` });
+      }
+      // The load ended without the model in memory: cancelled by the user, or it failed.
+      if (loadingBefore && !loadingNow && !pm.loaded && !m.loaded) {
+        out.push({ ...base, kind: "unloaded", text: `carregamento de ${m.id} interrompido` });
       }
     }
   }
@@ -250,6 +258,7 @@ export function createActivityLog(opts: ActivityLogOptions = {}): ActivityLog {
         return { ...c, durationMs: s === undefined ? null : t - s };
       }
       case "unloaded": {
+        loading.delete(k);
         const s = take(inMemory);
         return {
           ...c,

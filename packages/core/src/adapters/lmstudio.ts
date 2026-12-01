@@ -1,3 +1,4 @@
+import { ActionCancelledError } from "../errors.ts";
 import { access, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ModelKind } from "@reator-llm-local/shared";
@@ -201,20 +202,29 @@ export class LmStudioProvider implements RuntimeProvider {
     return models.sort((a, b) => a.id.localeCompare(b.id));
   }
 
-  private async lms(args: string[], timeoutMs: number) {
+  private async lms(args: string[], timeoutMs: number, signal?: AbortSignal) {
     const exe = this.lmsPath ?? (await this.detect()).path;
     if (!exe) throw new Error("lms.exe não encontrado.");
-    const r = await this.opts.runner.run(exe, args, { timeoutMs });
+    const r = await this.opts.runner.run(exe, args, { timeoutMs, signal });
+    if (signal?.aborted) throw new ActionCancelledError();
     if (r.exitCode !== 0) {
       const out = (r.stderr || r.stdout).trim().split(/\r?\n/).slice(-5).join("\n");
       throw new Error(out || `lms ${args.join(" ")} saiu com código ${r.exitCode}`);
     }
   }
 
-  async start(): Promise<void> {
-    await this.lms(["server", "start", "--port", this.port], this.t.startMs);
-    const up = await waitFor(this.isUp, { timeoutMs: 10_000, intervalMs: this.pollMs });
-    if (!up) throw new Error("O servidor do LM Studio não respondeu após iniciar.");
+  async start(signal?: AbortSignal): Promise<void> {
+    try {
+      await this.lms(["server", "start", "--port", this.port], this.t.startMs, signal);
+      const up = await waitFor(this.isUp, { timeoutMs: 10_000, intervalMs: this.pollMs, signal });
+      if (signal?.aborted) throw new ActionCancelledError();
+      if (!up) throw new Error("O servidor do LM Studio não respondeu após iniciar.");
+    } catch (err) {
+      if (!signal?.aborted) throw err;
+      // "Cancelar": the server may have come up meanwhile; switch it back off.
+      await this.lms(["server", "stop"], this.t.stopMs).catch(() => {});
+      throw new ActionCancelledError();
+    }
   }
 
   async stop(): Promise<void> {
@@ -226,9 +236,16 @@ export class LmStudioProvider implements RuntimeProvider {
     if (!down) throw new Error("O servidor do LM Studio ainda responde.");
   }
 
-  async load(modelId: string): Promise<void> {
-    // One instance per Model: the identifier is the model key itself.
-    await this.lms(["load", modelId, "--identifier", modelId, "--yes"], this.t.loadMs);
+  async load(modelId: string, signal?: AbortSignal): Promise<void> {
+    try {
+      // One instance per Model: the identifier is the model key itself.
+      await this.lms(["load", modelId, "--identifier", modelId, "--yes"], this.t.loadMs, signal);
+    } catch (err) {
+      if (!signal?.aborted) throw err;
+      // "Cancelar": free whatever got into memory. Model files are never touched.
+      await this.lms(["unload", modelId], this.t.loadMs).catch(() => {});
+      throw new ActionCancelledError();
+    }
   }
 
   async unload(modelId: string): Promise<void> {

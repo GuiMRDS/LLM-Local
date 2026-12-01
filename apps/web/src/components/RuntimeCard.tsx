@@ -69,13 +69,24 @@ export function RuntimeCard({ runtime: r, totalRamBytes, index, onAction }: Runt
               <Icon name="power" size={15} />
               {r.state === "starting" ? "Ligando…" : "Ligar"}
             </button>
-            <button
-              className="btn"
-              disabled={!c.canStop}
-              onClick={() => onAction({ kind: "stop", runtimeId: r.id })}
-            >
-              {r.state === "stopping" ? "Desligando…" : "Desligar"}
-            </button>
+            {c.canCancel ? (
+              <button
+                className="btn danger"
+                onClick={() => onAction({ kind: "cancel", runtimeId: r.id })}
+                title="Interrompe a inicialização. Seus modelos não são afetados."
+              >
+                <Icon name="x" size={14} />
+                Cancelar
+              </button>
+            ) : (
+              <button
+                className="btn"
+                disabled={!c.canStop}
+                onClick={() => onAction({ kind: "stop", runtimeId: r.id })}
+              >
+                {r.state === "stopping" ? "Desligando…" : "Desligar"}
+              </button>
+            )}
             <span className="spacer" />
             <span className="core-meta">
               {r.models.length} modelo{r.models.length === 1 ? "" : "s"}

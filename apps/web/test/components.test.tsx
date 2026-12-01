@@ -132,6 +132,32 @@ describe("Controle", () => {
   });
 });
 
+describe("Cancelar", () => {
+  it("while a runtime starts, Desligar becomes Cancelar", () => {
+    const props = renderDashboard({
+      snapshot: snapshot(runtime({ state: "starting", pendingAction: { kind: "start" } })),
+    });
+    const card = screen.getByRole("article", { name: "Ollama" });
+    expect(within(card).queryByRole("button", { name: /Desligar/ })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: /Cancelar/ }));
+    expect(props.onAction).toHaveBeenCalledWith({ kind: "cancel", runtimeId: "ollama" });
+  });
+
+  it("while a model loads, its row offers Cancelar", () => {
+    const props = renderDashboard({
+      snapshot: snapshot(runtime({ pendingAction: { kind: "load", modelId: "qwen3:8b" } })),
+    });
+    const row = screen.getByLabelText("qwen3:8b");
+    fireEvent.click(within(row).getByRole("button", { name: /Cancelar/ }));
+    expect(props.onAction).toHaveBeenCalledWith({ kind: "cancel", runtimeId: "ollama" });
+  });
+
+  it("no Cancelar when nothing is starting or loading", () => {
+    renderDashboard();
+    expect(screen.queryByRole("button", { name: /Cancelar/ })).toBeNull();
+  });
+});
+
 describe("Atividade (top bar)", () => {
   const events = [
     ev(2, "running", "Ollama ligado", { durationMs: 9000 }),

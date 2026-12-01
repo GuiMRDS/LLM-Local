@@ -58,7 +58,13 @@ export function useDashboard(client?: DaemonClient): Dashboard {
         await clientRef.current.perform(action);
       } catch (err) {
         // Failed Actions already arrive as notices from the Daemon; show the rest locally.
-        if (err instanceof DaemonError && err.code === "action_failed") return;
+        // Failed and cancelled Actions already arrive as notices from the Daemon.
+        if (
+          err instanceof DaemonError &&
+          (err.code === "action_failed" || err.code === "cancelled")
+        ) {
+          return;
+        }
         pushNotice({
           id: `local-${++localSeq}`,
           level: "warning",

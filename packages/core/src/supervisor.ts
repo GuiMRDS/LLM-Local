@@ -8,7 +8,7 @@ import type {
   RuntimeView,
   Snapshot,
 } from "@reator-llm-local/shared";
-import { actionFailed, conflict, notAllowed, notFound } from "./errors.ts";
+import { actionFailed, cancelled, conflict, notAllowed, notFound } from "./errors.ts";
 import type { LoadedInstanceInfo, ModelInfo, RuntimeProvider } from "./provider.ts";
 
 export type SupervisorEvent =
@@ -51,6 +51,10 @@ interface Entry {
   /** Error from a failed start, shown until the Runtime runs or a new start begins. */
   startError: string | null;
   pending: PendingAction | null;
+  /** Aborts the pending start/load ("Cancelar"). */
+  abort: AbortController | null;
+  /** Settles when the pending Action has finished (cancelled or not). */
+  inflight: Promise<unknown> | null;
   models: ModelInfo[];
   instances: LoadedInstanceInfo[];
   timer: ReturnType<typeof setTimeout> | null;
@@ -82,6 +86,8 @@ export function createSupervisor(opts: SupervisorOptions): RuntimeSupervisor {
       error: null,
       startError: null,
       pending: null,
+      abort: null,
+      inflight: null,
       models: [],
       instances: [],
       timer: null,
@@ -278,6 +284,18 @@ export function createSupervisor(opts: SupervisorOptions): RuntimeSupervisor {
     stop: "desligar",
     load: "carregar",
     unload: "descarregar",
+    cancel: "cancelar",
+  };
+
+  /** "Cancelar": only what is being started or loaded can be cancelled. */
+  const cancel = async (e: Entry) => {
+    const kind = e.pending?.kind;
+    if (!e.abort || (kind !== "start" && kind !== "load")) {
+      throw notAllowed(`Nada sendo ligado ou carregado em ${e.provider.displayName}.`);
+    }
+    e.abort.abort();
+    // Answer once the Provider has undone its work, so the UI sees the final state.
+    await e.inflight?.catch(() => {});
   };
 
   return {
@@ -305,6 +323,7 @@ export function createSupervisor(opts: SupervisorOptions): RuntimeSupervisor {
     async perform(action) {
       const e = entryFor(action.runtimeId);
       const name = e.provider.displayName;
+      if (action.kind === "cancel") return cancel(e);
       if (e.pending) {
         throw conflict(`${name} já está executando outra ação (${actionLabel[e.pending.kind]}).`);
       }
@@ -333,39 +352,50 @@ export function createSupervisor(opts: SupervisorOptions): RuntimeSupervisor {
         e.error = null;
       }
       if (action.kind === "stop") e.state = "stopping";
+      const controller = new AbortController();
+      e.abort = action.kind === "start" || action.kind === "load" ? controller : null;
       publish();
 
       let failure: string | null = null;
-      try {
+      const run = (async () => {
         switch (action.kind) {
           case "start":
-            await e.provider.start();
-            break;
+            return e.provider.start(controller.signal);
           case "stop":
-            await e.provider.stop();
-            break;
+            return e.provider.stop();
           case "load":
-            await e.provider.load(action.modelId);
-            break;
+            return e.provider.load(action.modelId, controller.signal);
           case "unload":
-            await e.provider.unload(action.modelId);
-            break;
+            return e.provider.unload(action.modelId);
         }
+      })();
+      e.inflight = run;
+      try {
+        await run;
       } catch (err) {
         failure = errorMessage(err);
-        if (action.kind === "start") e.startError = failure;
+        if (action.kind === "start" && !controller.signal.aborted) e.startError = failure;
       }
+      const wasCancelled = controller.signal.aborted;
 
       e.pending = null;
+      e.abort = null;
+      e.inflight = null;
       // Let the next status read decide the state (avoids flashing "stopped" after a failed stop).
       if (action.kind === "stop" && !failure) e.state = "stopped";
       if (action.kind === "start" && !failure) e.state = "running";
+      // Cancelled start: the Provider killed what it spawned; the status read decides.
       if (action.kind === "stop" && failure) e.state = "running";
       await refresh(e, true);
       schedule(e);
 
+      const target = "modelId" in action ? ` ${action.modelId}` : "";
+      if (wasCancelled) {
+        const message = `Cancelado: ${actionLabel[action.kind]}${target} (${name}).`;
+        notice("info", e.provider.id, message);
+        throw cancelled(message);
+      }
       if (failure) {
-        const target = "modelId" in action ? ` ${action.modelId}` : "";
         const message = `Falha ao ${actionLabel[action.kind]}${target} (${name}): ${failure}`;
         notice("error", e.provider.id, message);
         throw actionFailed(message);

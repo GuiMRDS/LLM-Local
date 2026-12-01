@@ -21,6 +21,7 @@ export interface RuntimeControls {
   canStart: boolean;
   canStop: boolean;
   busy: boolean;
+  canCancel: boolean;
 }
 
 export function runtimeControls(r: RuntimeView): RuntimeControls {
@@ -29,6 +30,8 @@ export function runtimeControls(r: RuntimeView): RuntimeControls {
     busy,
     canStart: !busy && (r.state === "stopped" || r.state === "error"),
     canStop: !busy && r.state === "running",
+    // "Cancelar" exists only while the Runtime is being switched on.
+    canCancel: r.pendingAction?.kind === "start",
   };
 }
 
