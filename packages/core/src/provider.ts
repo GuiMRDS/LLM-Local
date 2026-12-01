@@ -1,4 +1,4 @@
-import type { LoadedInstance, ModelKind } from "@llm-local/shared";
+import type { LoadedInstance, ModelKind } from "@reator-llm-local/shared";
 
 export interface Detection {
   installed: boolean;

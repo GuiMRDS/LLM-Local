@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Action, ActivityEvent, Metrics, Notice, Snapshot } from "@llm-local/shared";
+import type { Action, ActivityEvent, Metrics, Notice, Snapshot } from "@reator-llm-local/shared";
 import { createDaemonClient, DaemonError, type DaemonClient } from "../api/daemon-client.ts";
 
 const MAX_NOTICES = 20;

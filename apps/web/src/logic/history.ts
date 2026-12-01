@@ -1,4 +1,4 @@
-import type { ActivityEvent, RuntimeView } from "@llm-local/shared";
+import type { ActivityEvent, RuntimeView } from "@reator-llm-local/shared";
 import { kindLabel } from "./present.ts";
 
 /** Pure rules for the "Histórico" tab and the activity details. */

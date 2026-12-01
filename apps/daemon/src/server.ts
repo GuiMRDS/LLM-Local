@@ -6,8 +6,8 @@ import {
   type ActivityLog,
   type MetricsMonitor,
   type RuntimeSupervisor,
-} from "@llm-local/core";
-import { Action, APP_ID, SSE_EVENTS, type ApiError } from "@llm-local/shared";
+} from "@reator-llm-local/core";
+import { Action, APP_ID, SSE_EVENTS, type ApiError } from "@reator-llm-local/shared";
 
 export interface ServerOptions {
   supervisor: RuntimeSupervisor;

@@ -6,7 +6,7 @@ import {
   Notice,
   Snapshot,
   SSE_EVENTS,
-} from "@llm-local/shared";
+} from "@reator-llm-local/shared";
 
 export class DaemonError extends Error {
   constructor(

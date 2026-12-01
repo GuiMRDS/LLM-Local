@@ -12,6 +12,6 @@ This keeps the promise "closing the Daemon or the app doesn't switch the Runtime
 
 ## Consequences
 
-- The Runtime isn't our child, so there is no exit event or exit code: the runner polls the pid every second (`code: null`), and stderr goes to `%TEMP%\llm-local\<exe>.stderr.log` (truncated on every start) so a crash still reports its last lines.
+- The Runtime isn't our child, so there is no exit event or exit code: the runner polls the pid every second (`code: null`), and stderr goes to `%TEMP%\reator-llm-local\<exe>.stderr.log` (truncated on every start) so a crash still reports its last lines.
 - `CommandRunner.spawn` is now async (the pid comes from the launcher). Stopping still works: `killTree(pid)` for what the Daemon started, image kill for what it found running.
 - On other platforms a detached child already gets its own session; the launcher is Windows-only.

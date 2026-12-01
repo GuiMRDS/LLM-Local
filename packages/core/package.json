@@ -1,5 +1,5 @@
 {
-  "name": "@llm-local/core",
+  "name": "@reator-llm-local/core",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,6 +8,6 @@
     "./testing": "./src/testing/index.ts"
   },
   "dependencies": {
-    "@llm-local/shared": "*"
+    "@reator-llm-local/shared": "*"
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { Notice } from "@llm-local/shared";
+import type { Notice } from "@reator-llm-local/shared";
 import { Icon } from "./Icon.tsx";
 
 export interface NoticeListProps {

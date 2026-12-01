@@ -1,4 +1,4 @@
-# LLM-Local
+# Reator LLM Local
 
 Painel local para ver e controlar os runtimes de IA instalados na máquina e os modelos que eles gerenciam, sem usar o terminal.
 

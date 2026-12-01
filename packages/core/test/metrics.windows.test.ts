@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Metrics } from "@llm-local/shared";
+import type { Metrics } from "@reator-llm-local/shared";
 import { createMetricsMonitor, createWindowsMetricsSource } from "../src/metrics.ts";
 
 /** The real PowerShell/CIM loop (ADR-0005): one sample must come out and parse. */

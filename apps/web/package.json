@@ -1,5 +1,5 @@
 {
-  "name": "@llm-local/web",
+  "name": "@reator-llm-local/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,7 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@llm-local/shared": "*",
+    "@reator-llm-local/shared": "*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

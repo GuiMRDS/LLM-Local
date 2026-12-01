@@ -7,7 +7,7 @@ import type {
   Notice,
   RuntimeView,
   Snapshot,
-} from "@llm-local/shared";
+} from "@reator-llm-local/shared";
 import { DaemonError, type DaemonClient, type DaemonHandlers } from "../src/api/daemon-client.ts";
 import { useDashboard } from "../src/hooks/useDashboard.ts";
 import {

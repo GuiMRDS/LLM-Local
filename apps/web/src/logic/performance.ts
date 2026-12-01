@@ -1,4 +1,4 @@
-import type { Metrics, RuntimeView } from "@llm-local/shared";
+import type { Metrics, RuntimeView } from "@reator-llm-local/shared";
 import { fmtNum, formatBytes, loadedBytes, stateLabel } from "./present.ts";
 
 /** Pure rules for the "Desempenho" view (Windows Task Manager layout). */

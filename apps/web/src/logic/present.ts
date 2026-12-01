@@ -1,4 +1,4 @@
-import type { Model, ModelKind, RuntimeState, RuntimeView } from "@llm-local/shared";
+import type { Model, ModelKind, RuntimeState, RuntimeView } from "@reator-llm-local/shared";
 
 /** Pure presentation rules, shared by any visual design. */
 

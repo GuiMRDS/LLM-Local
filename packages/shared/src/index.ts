@@ -91,12 +91,12 @@ export const ApiError = z.object({
 export type ApiError = z.infer<typeof ApiError>;
 
 export const Health = z.object({
-  app: z.literal("llm-local"),
+  app: z.literal("reator-llm-local"),
   version: z.string(),
 });
 export type Health = z.infer<typeof Health>;
 
-export const APP_ID = "llm-local" as const;
+export const APP_ID = "reator-llm-local" as const;
 export const DEFAULT_PORT = 4317;
 
 /** SSE event names sent on /api/events. */

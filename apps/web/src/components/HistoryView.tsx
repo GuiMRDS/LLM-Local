@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ActivityEvent, Snapshot } from "@llm-local/shared";
+import type { ActivityEvent, Snapshot } from "@reator-llm-local/shared";
 import {
   activityColor,
   eventDetails,

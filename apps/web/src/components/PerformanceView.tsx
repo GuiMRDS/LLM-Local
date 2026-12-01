@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Metrics, Snapshot } from "@llm-local/shared";
+import type { Metrics, Snapshot } from "@reator-llm-local/shared";
 import { formatBytes } from "../logic/present.ts";
 import { perfResources, type PerfResource } from "../logic/performance.ts";
 import { PerfChart } from "./PerfChart.tsx";
