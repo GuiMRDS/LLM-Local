@@ -123,11 +123,11 @@ describe("Controle", () => {
 
   it("tabs switch between Controle, Desempenho and Histórico", () => {
     renderDashboard();
-    fireEvent.click(screen.getByRole("button", { name: "Desempenho" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Desempenho" }));
     expect(screen.getByText("Coletando a primeira leitura do computador…")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Histórico" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Histórico" }));
     expect(screen.getByRole("heading", { name: "Histórico" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Controle" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Controle" }));
     expect(screen.getByRole("article", { name: "Ollama" })).toBeTruthy();
   });
 });
@@ -203,5 +203,54 @@ describe("Desempenho", () => {
     fireEvent.click(within(rail).getByText("Ollama"));
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Ollama");
     expect(screen.getByText("80%", { selector: ".stage-readout b" })).toBeTruthy();
+  });
+});
+
+describe("Acessibilidade", () => {
+  it("tabs are real tabs: selected state, panel link and arrow keys", () => {
+    renderDashboard();
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
+    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe("tab-control");
+    fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "Desempenho" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(document.activeElement?.id).toBe("tab-usage");
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Desempenho" }), { key: "End" });
+    expect(screen.getByRole("tab", { name: "Histórico" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Histórico" }), { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "Controle" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  it("filter chips say which one is on", () => {
+    renderDashboard();
+    expect(screen.getByRole("button", { name: "Todos" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    expect(screen.getByRole("button", { name: "Chat" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Todos" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+  });
+
+  it("every chart can be read as a table, newest first", () => {
+    render(
+      <PerformanceView
+        snapshot={snapshot(runtime())}
+        metrics={[sample(0), sample(30), sample(59)]}
+      />,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Tabela" })[0]!);
+    const table = screen.getByRole("table");
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(4); // header + 3 samples
+    expect(rows[1]!.textContent).toContain("agora");
+    expect(rows[1]!.textContent).toContain("20%");
+    fireEvent.click(screen.getByRole("button", { name: "Gráfico" }));
+    expect(screen.queryByRole("table")).toBeNull();
   });
 });
