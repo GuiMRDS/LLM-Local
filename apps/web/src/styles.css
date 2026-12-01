@@ -1581,6 +1581,91 @@ body {
   color: #fde68a;
 }
 
+/* Accessibility: visible keyboard focus in the DS colors; chart tables. */
+:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.rail-item:focus-visible,
+.chip:focus-visible,
+.btn:focus-visible {
+  outline-offset: 3px;
+}
+.pc-cap-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.pc-mode {
+  border: 1px solid var(--line-2);
+  background: transparent;
+  border-radius: 99px;
+  padding: 2px 10px;
+  font: 500 10px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  transition:
+    color 0.2s,
+    border-color 0.2s;
+}
+.pc-mode:hover,
+.pc-mode[aria-pressed="true"] {
+  color: var(--c);
+  border-color: color-mix(in srgb, var(--c) 55%, transparent);
+}
+.pc-table {
+  flex: 1;
+  min-height: 90px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  border-top: 1px solid var(--line);
+}
+.pc.compact .pc-table {
+  flex: none;
+  height: clamp(46px, 9vh, 92px);
+  min-height: 0;
+}
+.pc-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 12px var(--font-mono);
+}
+.pc-table caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.pc-table th,
+.pc-table td {
+  padding: 6px 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.pc-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  color: var(--dim);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+.pc-table th[scope="row"],
+.pc-table thead th:first-child {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 400;
+}
+.pc-table tbody tr:first-child td {
+  color: var(--c);
+}
+
 /* Small or short screens: not everything fits, so the page scrolls normally. */
 @media (max-width: 900px), (max-height: 600px) {
   body {
@@ -1634,6 +1719,21 @@ body {
   }
   .hist-cols {
     grid-template-columns: 1fr;
+  }
+  .stage-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 14px 16px;
+  }
+  .stage-stats > div {
+    padding: 0;
+    border-left: 0;
+  }
+  .stage-head {
+    flex-wrap: wrap;
+  }
+  .stage-readout {
+    text-align: left;
   }
 }
 

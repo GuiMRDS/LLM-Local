@@ -1,5 +1,5 @@
 import type { Metrics, RuntimeView } from "@llm-local/shared";
-import { formatBytes, loadedBytes, stateLabel } from "./present.ts";
+import { fmtNum, formatBytes, loadedBytes, stateLabel } from "./present.ts";
 
 /** Pure rules for the "Desempenho" view (Windows Task Manager layout). */
 
@@ -55,9 +55,9 @@ const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v)}%`);
 export function formatRate(bytesPerSec: number | null): string {
   if (bytesPerSec === null) return "—";
   const bits = bytesPerSec * 8;
-  if (bits >= 1e9) return `${(bits / 1e9).toFixed(1)} Gbps`;
-  if (bits >= 1e6) return `${(bits / 1e6).toFixed(1)} Mbps`;
-  return `${(bits / 1e3).toFixed(bits >= 1e5 ? 0 : 1)} Kbps`;
+  if (bits >= 1e9) return `${fmtNum(bits / 1e9, 1)} Gbps`;
+  if (bits >= 1e6) return `${fmtNum(bits / 1e6, 1)} Mbps`;
+  return `${fmtNum(bits / 1e3, bits >= 1e5 ? 0 : 1)} Kbps`;
 }
 
 export function formatThroughput(bytesPerSec: number | null): string {
@@ -72,8 +72,8 @@ export function formatUptime(seconds: number | null): string {
   return `${Math.floor(s / 86400)}:${p(Math.floor((s % 86400) / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
 }
 
-const count = (n: number | null) => (n === null ? "—" : n.toLocaleString("pt-BR"));
-const ghz = (n: number | null) => (n === null ? "—" : `${n.toFixed(2)} GHz`);
+const count = (n: number | null) => (n === null ? "—" : fmtNum(n));
+const ghz = (n: number | null) => (n === null ? "—" : `${fmtNum(n, 2)} GHz`);
 
 /** Rounds a peak up to 1/2/5 × 10ⁿ so the scale label reads well (never below `floor`). */
 export function niceMax(peak: number, floor: number): number {
@@ -311,14 +311,14 @@ export function perfResources(metrics: Metrics[], runtimes: RuntimeView[]): Perf
       readout: live
         ? {
             value: pct(u?.gpuPercent ?? null),
-            caption: `GPU · CPU ${(u?.cpuPercent ?? 0).toFixed(1)}% · VRAM ${formatBytes(u?.vramBytes ?? 0)}`,
+            caption: `GPU · CPU ${fmtNum(u?.cpuPercent ?? 0, 1)}% · VRAM ${formatBytes(u?.vramBytes ?? 0)}`,
           }
         : {
             value: "—",
             caption: inMemory.length ? "modelo na memória, processo não visto" : "sem processos",
           },
       summary: live
-        ? `${(u?.cpuPercent ?? 0).toFixed(1)}%  ${formatBytes((u?.memoryBytes ?? 0) + (u?.vramBytes ?? 0))}`
+        ? `${fmtNum(u?.cpuPercent ?? 0, 1)}%  ${formatBytes((u?.memoryBytes ?? 0) + (u?.vramBytes ?? 0))}`
         : "sem processos",
       // Inference runs mostly on the GPU: GPU solid, CPU dashed, same % axis.
       graph: percentGraph("% de utilização", [
@@ -337,7 +337,7 @@ export function perfResources(metrics: Metrics[], runtimes: RuntimeView[]): Perf
             },
       bar: null,
       stats: [
-        { label: "CPU", value: live ? `${(u?.cpuPercent ?? 0).toFixed(1)}%` : "—" },
+        { label: "CPU", value: live ? `${fmtNum(u?.cpuPercent ?? 0, 1)}%` : "—" },
         { label: "Memória (processo)", value: live ? formatBytes(u?.memoryBytes ?? 0) : "—" },
         { label: "GPU", value: live ? pct(u?.gpuPercent ?? 0) : "—" },
         { label: "VRAM", value: live ? formatBytes(u?.vramBytes ?? 0) : "—" },

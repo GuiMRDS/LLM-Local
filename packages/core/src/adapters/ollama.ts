@@ -205,7 +205,7 @@ export class OllamaProvider implements RuntimeProvider {
     const exe = this.exePath ?? (await this.detect()).path;
     if (!exe) throw new Error("ollama.exe não encontrado.");
     this.crash = null;
-    const child = this.opts.runner.spawn(exe, ["serve"]);
+    const child = await this.opts.runner.spawn(exe, ["serve"]);
     const own = { pid: child.pid, killedByUs: false };
     this.own = own;
 
@@ -214,7 +214,8 @@ export class OllamaProvider implements RuntimeProvider {
       if (this.own === own) this.own = null;
       if (own.killedByUs) return;
       const tail = stderrTail.trim().split(/\r?\n/).slice(-5).join("\n");
-      const message = `ollama serve saiu com código ${code}${tail ? `: ${tail}` : ""}`;
+      const how = code === null ? "fechou" : `saiu com código ${code}`;
+      const message = `ollama serve ${how}${tail ? `: ${tail}` : ""}`;
       exitedEarly = message;
       if (code !== 0) this.crash = { message };
     });

@@ -80,13 +80,13 @@ Adapters:
 ```ts
 interface CommandRunner {
   run(file, args, { timeoutMs }): Promise<{ exitCode; stdout; stderr }>;
-  spawn(file, args): SpawnedProcess; // { pid, exited: Promise<{code, stderrTail}> }
+  spawn(file, args): Promise<SpawnedProcess>; // { pid, exited: Promise<{code, stderrTail}> }
   killTree(pid): Promise<void>;
   killImage(imageName): Promise<void>;
 }
 ```
 
-Two adapters: `NodeCommandRunner` (child_process + `taskkill`, with an allowlist of executables fixed at construction) and `RecordingCommandRunner` (tests). HTTP needs no seam: adapter tests point the base URL at a local fake HTTP server serving payloads captured from the real Runtimes.
+Two adapters: `NodeCommandRunner` (child_process + `taskkill`, with an allowlist of executables fixed at construction) and `RecordingCommandRunner` (tests). On Windows `spawn` goes through a short-lived launcher so the Runtime is not in the Daemon's process tree and survives even a tree kill of the Daemon (ADR-0006); its stderr goes to `%TEMP%\llm-local\<exe>.stderr.log`. HTTP needs no seam: adapter tests point the base URL at a local fake HTTP server serving payloads captured from the real Runtimes.
 
 ### `RuntimeSupervisor` (deep module, `packages/core`)
 
@@ -169,6 +169,8 @@ Each tab fits the viewport (no page scroll) from ~900×600 up; long lists scroll
 `main.ts`: `GET /api/health`; if it's our Daemon, adopt it; otherwise spawn the bundled Daemon (`ELECTRON_RUN_AS_NODE`) and wait for health; open a `BrowserWindow` on `http://127.0.0.1:4317/?shell=desktop`. On quit, kill the Daemon only if it spawned it (Runtimes are spawned detached and keep running).
 
 The window uses the Reator look: `assets/icon.ico|png|svg`, graphite background (no white flash), hidden title bar with tinted native buttons (`titleBarOverlay`); with `?shell=desktop` the UI makes its top bar the drag region. Sandbox, context isolation, no permissions, external links go to the OS browser.
+
+Tray (ADR-0007): closing the window hides it and the app stays in the tray ("Abrir LLM Local", "Sair"), so the Daemon keeps measuring; a second launch shows the window. Packaging is decided in ADR-0007 and deferred.
 
 ## Repo layout
 

@@ -71,6 +71,7 @@ export function HistoryView({ events, snapshot, onClear }: HistoryViewProps) {
               <button
                 key={f}
                 className={`chip ${filter === f ? "on" : ""}`}
+                aria-pressed={filter === f}
                 onClick={() => setFilter(f)}
               >
                 {label}

@@ -28,7 +28,9 @@ npm start          # compila e sobe o daemon em http://127.0.0.1:4317 (abra no n
 npm run desktop    # app Electron: usa o daemon se já estiver rodando, senão inicia um
 ```
 
-Fechar o daemon ou o app **não** desliga os runtimes.
+No desktop, fechar a janela só a esconde: o app fica na bandeja (ícone do Reator) e segue medindo métricas e histórico. **Sair**, no menu da bandeja, encerra o app e o daemon que ele iniciou. Fechar o daemon ou o app **nunca** desliga os runtimes: eles são iniciados fora da árvore de processos do daemon.
+
+Ainda não há instalador: o pacote (NSIS + portátil, atualização automática) está decidido no [ADR-0007](docs/adr/0007-desktop-packaging-and-tray.md) e fica para quando a plataforma estiver concluída.
 
 ### Arquivos que o daemon grava
 

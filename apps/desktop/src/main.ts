@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
-import { app, BrowserWindow, dialog, session, shell } from "electron";
+import { app, BrowserWindow, dialog, Menu, session, shell, Tray } from "electron";
 
 // Thin shell (ADR-0001): make sure the Daemon runs, then show the UI it serves (ADR-0002).
 const PORT = Number(process.env.LLM_LOCAL_PORT ?? 4317);
@@ -57,10 +57,47 @@ const ICON = path.resolve(
   process.platform === "win32" ? "icon.ico" : "icon.png",
 );
 
+let win: BrowserWindow | null = null;
+let tray: Tray | null = null;
+/** Set by "Sair": only then does closing the window really quit. */
+let quitting = false;
+let toldAboutTray = false;
+
+function showWindow() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+/**
+ * The app lives in the tray (ADR-0007): closing the window only hides it, so the Daemon keeps
+ * measuring metrics and busy time. "Sair" stops the Daemon if this app started it, never the
+ * Runtimes.
+ */
+function createTray() {
+  tray = new Tray(ICON);
+  tray.setToolTip("LLM Local");
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Abrir LLM Local", click: showWindow },
+      { type: "separator" },
+      {
+        label: "Sair",
+        click: () => {
+          quitting = true;
+          app.quit();
+        },
+      },
+    ]),
+  );
+  tray.on("click", showWindow);
+}
+
 function createWindow() {
   // Reator look: graphite window, no white flash, title bar drawn by the UI itself
   // (its top bar is the drag region) with the native buttons tinted to match.
-  const win = new BrowserWindow({
+  win = new BrowserWindow({
     width: 1320,
     height: 860,
     minWidth: 900,
@@ -74,29 +111,39 @@ function createWindow() {
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
-  win.once("ready-to-show", () => win.show());
+  const w = win;
+  w.once("ready-to-show", () => w.show());
+  w.on("close", (e) => {
+    if (quitting) return;
+    e.preventDefault();
+    w.hide();
+    // Say it once per run, so closing doesn't look like quitting.
+    if (!toldAboutTray && tray) {
+      toldAboutTray = true;
+      tray.displayBalloon({
+        iconType: "info",
+        title: "LLM Local continua na bandeja",
+        content:
+          "Métricas e histórico seguem sendo medidos. Para encerrar, use Sair no ícone da bandeja.",
+      });
+    }
+  });
   // External links open in the real browser, never inside the shell.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  w.webContents.setWindowOpenHandler(({ url }) => {
     // Only hand web links to the OS browser (Electron security guide: no untrusted schemes).
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
-  win.webContents.on("will-navigate", (e, url) => {
+  w.webContents.on("will-navigate", (e, url) => {
     if (new URL(url).origin !== new URL(URL_BASE).origin) e.preventDefault();
   });
-  void win.loadURL(`${URL_BASE}/?shell=desktop`);
+  void w.loadURL(`${URL_BASE}/?shell=desktop`);
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    const [win] = BrowserWindow.getAllWindows();
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
-  });
+  app.on("second-instance", showWindow);
 
   // Own taskbar identity (otherwise Windows groups it under Electron's icon).
   app.setAppUserModelId("local.llm-local");
@@ -114,9 +161,14 @@ if (!app.requestSingleInstanceLock()) {
       app.quit();
       return;
     }
+    createTray();
     createWindow();
   });
 
+  // The window only hides (tray), so this fires on "Sair" or a system shutdown.
+  app.on("before-quit", () => {
+    quitting = true;
+  });
   app.on("window-all-closed", () => app.quit());
 
   // Only stop the Daemon if this app started it; Runtimes keep running either way.

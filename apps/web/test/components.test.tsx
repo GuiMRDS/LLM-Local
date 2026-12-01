@@ -1,0 +1,256 @@
+// Screen tests: render the real components and drive them like a user would.
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ActivityEvent, Metrics, RuntimeView, Snapshot } from "@llm-local/shared";
+import { ActivityMenu } from "../src/components/ActivityMenu.tsx";
+import { DashboardView, type DashboardViewProps } from "../src/components/DashboardView.tsx";
+import { HistoryView } from "../src/components/HistoryView.tsx";
+import { PerformanceView } from "../src/components/PerformanceView.tsx";
+
+const runtime = (over: Partial<RuntimeView> = {}): RuntimeView => ({
+  id: "ollama",
+  displayName: "Ollama",
+  state: "running",
+  externallyStarted: false,
+  installPath: "C:/Ollama/ollama.exe",
+  error: null,
+  pendingAction: null,
+  models: [
+    {
+      id: "qwen3:8b",
+      sizeBytes: 5e9,
+      family: "qwen3",
+      parameterSize: "8.2B",
+      quantization: "Q4_K_M",
+      kind: "chat",
+      loaded: null,
+    },
+  ],
+  ...over,
+});
+
+const snapshot = (...runtimes: RuntimeView[]): Snapshot => ({
+  runtimes,
+  system: { totalRamBytes: 16e9, freeRamBytes: 8e9 },
+  updatedAt: "now",
+});
+
+const ev = (id: number, kind: ActivityEvent["kind"], text: string, extra = {}): ActivityEvent => ({
+  id,
+  at: new Date(Date.now() - (10 - id) * 60_000).toISOString(),
+  kind,
+  runtimeId: "ollama",
+  text,
+  ...extra,
+});
+
+const sample = (sec: number): Metrics => ({
+  at: new Date(Date.now() - (60 - sec) * 1000).toISOString(),
+  cpu: { percent: 20, cores: 12, physicalCores: 6, name: "Ryzen", speedGhz: 3.6, baseGhz: 3.6 },
+  system: { processes: 300, threads: 5000, handles: 170000, uptimeSeconds: 3600 },
+  ram: {
+    totalBytes: 16e9,
+    usedBytes: 8e9,
+    committedBytes: 9e9,
+    commitLimitBytes: 20e9,
+    cachedBytes: 2e9,
+  },
+  disk: { percent: 3, readBytesPerSec: 0, writeBytesPerSec: 0 },
+  network: { sendBytesPerSec: 100, receiveBytesPerSec: 100 },
+  gpu: { name: "GPU X", percent: 10, vramTotalBytes: 8e9, vramUsedBytes: 2e9, sharedUsedBytes: 0 },
+  runtimes: [
+    {
+      runtimeId: "ollama",
+      processes: 2,
+      cpuPercent: 3,
+      memoryBytes: 1e9,
+      gpuPercent: 80,
+      vramBytes: 5e9,
+    },
+  ],
+});
+
+beforeEach(() => localStorage.clear());
+afterEach(cleanup);
+
+function renderDashboard(over: Partial<DashboardViewProps> = {}) {
+  const props: DashboardViewProps = {
+    snapshot: snapshot(runtime()),
+    connected: true,
+    notices: [],
+    events: [],
+    metrics: [],
+    onAction: vi.fn(),
+    onDismissNotice: vi.fn(),
+    onClearHistory: vi.fn(),
+    ...over,
+  };
+  render(<DashboardView {...props} />);
+  return props;
+}
+
+describe("Controle", () => {
+  it("runtime and model buttons send the right Actions", () => {
+    const props = renderDashboard({
+      snapshot: snapshot(
+        runtime({ state: "stopped" }),
+        runtime({ id: "lmstudio", displayName: "LM Studio", models: [] }),
+      ),
+    });
+    const ollama = screen.getByRole("article", { name: "Ollama" });
+    fireEvent.click(within(ollama).getByRole("button", { name: /Ligar/ }));
+    expect(props.onAction).toHaveBeenCalledWith({ kind: "start", runtimeId: "ollama" });
+    // Stopped runtime: its models can't be loaded.
+    const row = screen.getByLabelText("qwen3:8b");
+    expect(
+      within(row)
+        .getByRole("button", { name: /Carregar/ })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  it("loads a model when its runtime is on", () => {
+    const props = renderDashboard();
+    fireEvent.click(
+      within(screen.getByLabelText("qwen3:8b")).getByRole("button", { name: /Carregar/ }),
+    );
+    expect(props.onAction).toHaveBeenCalledWith({
+      kind: "load",
+      runtimeId: "ollama",
+      modelId: "qwen3:8b",
+    });
+  });
+
+  it("tabs switch between Controle, Desempenho and Histórico", () => {
+    renderDashboard();
+    fireEvent.click(screen.getByRole("tab", { name: "Desempenho" }));
+    expect(screen.getByText("Coletando a primeira leitura do computador…")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Histórico" }));
+    expect(screen.getByRole("heading", { name: "Histórico" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Controle" }));
+    expect(screen.getByRole("article", { name: "Ollama" })).toBeTruthy();
+  });
+});
+
+describe("Atividade (top bar)", () => {
+  const events = [
+    ev(2, "running", "Ollama ligado", { durationMs: 9000 }),
+    ev(1, "starting", "Ollama ligando"),
+  ];
+
+  it("shows the latest event and how many are new; opening marks them seen", () => {
+    const onOpenHistory = vi.fn();
+    render(<ActivityMenu events={events} onOpenHistory={onOpenHistory} />);
+    const button = screen.getByRole("button", { name: /Atividade/ });
+    expect(button.textContent).toContain("Ollama ligado");
+    expect(screen.getByLabelText("2 novas")).toBeTruthy();
+
+    fireEvent.click(button);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("ligou em 9 s")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByLabelText("2 novas")).toBeNull();
+
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: /Ver histórico completo/ }));
+    expect(onOpenHistory).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Histórico", () => {
+  const events = [
+    ev(3, "unloaded", "qwen3:8b saiu da memória", {
+      modelId: "qwen3:8b",
+      durationMs: 600_000,
+      activeMs: 60_000,
+    }),
+    ev(2, "loaded", "qwen3:8b carregado · 5,2 GB", { modelId: "qwen3:8b", bytes: 5.6e9 }),
+  ];
+
+  it("shows usage per model and the timeline details", () => {
+    render(<HistoryView events={events} snapshot={snapshot(runtime())} onClear={vi.fn()} />);
+    expect(screen.getByText("1×")).toBeTruthy();
+    expect(screen.getByText("ficou 10 min na memória")).toBeTruthy();
+    expect(screen.getByText("em uso 1 min")).toBeTruthy();
+  });
+
+  it("clearing asks for confirmation first", () => {
+    const onClear = vi.fn();
+    render(<HistoryView events={events} snapshot={snapshot(runtime())} onClear={onClear} />);
+    fireEvent.click(screen.getByRole("button", { name: /Limpar histórico/ }));
+    expect(onClear).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Limpar histórico/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Apagar 2 eventos/ }));
+    expect(onClear).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Desempenho", () => {
+  it("lists the machine and the local agent; picking one shows its detail", () => {
+    render(
+      <PerformanceView
+        snapshot={snapshot(runtime())}
+        metrics={[sample(0), sample(30), sample(59)]}
+      />,
+    );
+    const rail = screen.getByRole("navigation", { name: "Recursos" });
+    for (const name of ["CPU", "Memória", "Disco", "Rede", "GPU 0", "Ollama"]) {
+      expect(within(rail).getByText(name)).toBeTruthy();
+    }
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("CPU");
+    fireEvent.click(within(rail).getByText("Ollama"));
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Ollama");
+    expect(screen.getByText("80%", { selector: ".stage-readout b" })).toBeTruthy();
+  });
+});
+
+describe("Acessibilidade", () => {
+  it("tabs are real tabs: selected state, panel link and arrow keys", () => {
+    renderDashboard();
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
+    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe("tab-control");
+    fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "Desempenho" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(document.activeElement?.id).toBe("tab-usage");
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Desempenho" }), { key: "End" });
+    expect(screen.getByRole("tab", { name: "Histórico" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Histórico" }), { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "Controle" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  it("filter chips say which one is on", () => {
+    renderDashboard();
+    expect(screen.getByRole("button", { name: "Todos" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    expect(screen.getByRole("button", { name: "Chat" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Todos" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+  });
+
+  it("every chart can be read as a table, newest first", () => {
+    render(
+      <PerformanceView
+        snapshot={snapshot(runtime())}
+        metrics={[sample(0), sample(30), sample(59)]}
+      />,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Tabela" })[0]!);
+    const table = screen.getByRole("table");
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(4); // header + 3 samples
+    expect(rows[1]!.textContent).toContain("agora");
+    expect(rows[1]!.textContent).toContain("20%");
+    fireEvent.click(screen.getByRole("button", { name: "Gráfico" }));
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+});

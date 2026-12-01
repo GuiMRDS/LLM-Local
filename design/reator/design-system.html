@@ -919,7 +919,7 @@
         <div class="type-row">
           <span class="label">Display · Space Grotesk 500<br />72 / .9 / −4.5%</span>
           <div style="font: 500 72px/0.9 &quot;Space Grotesk&quot;; letter-spacing: -0.045em">
-            5.2 GB
+            5,2 GB
           </div>
         </div>
         <div class="type-row">
@@ -937,7 +937,7 @@
         </div>
         <div class="type-row">
           <span class="label">Dado · Geist Mono 500<br />13</span>
-          <div style="font: 500 13px &quot;Geist Mono&quot;">qwen3:8b · Q4_K_M · 8.2B · 4.9 GB</div>
+          <div style="font: 500 13px &quot;Geist Mono&quot;">qwen3:8b · Q4_K_M · 8.2B · 4,9 GB</div>
         </div>
         <div class="type-row">
           <span class="label">Rótulo · Geist Mono 500<br />10.5 / +14% / caixa alta</span>
@@ -1027,7 +1027,7 @@
             <div class="demo-area" style="margin-top: 16px; gap: 28px">
               <div class="mem">
                 <div class="mem-bar"><span style="width: 62%"></span></div>
-                <span class="mem-text">5.2 GB VRAM · 0 B RAM</span>
+                <span class="mem-text">5,2 GB VRAM · 0 B RAM</span>
               </div>
               <div class="mem">
                 <div class="mem-bar busy"><span></span></div>
@@ -1160,7 +1160,8 @@
           <p>
             O ícone é o núcleo: anel de memória ciano → amarelo sobre grafite, com o centro amarelo
             aceso. No desktop não há barra branca: a barra do app é a área de arrastar e os botões
-            nativos ficam em cinza #959BA4 sobre #07080A.
+            nativos ficam em cinza #959BA4 sobre #07080A. Fechar a janela só esconde: o app segue na
+            bandeja com o mesmo núcleo como ícone (Abrir · Sair).
           </p>
         </div>
         <div class="grid" style="grid-template-columns: 220px 1fr; gap: 16px; align-items: start">
@@ -1508,9 +1509,9 @@
         );
 
       function rowDemo(loaded, busy) {
-        return `<div class="row" ${loaded ? "data-loaded" : ""}><div><div class="m-id">${loaded ? "qwen3:8b" : "nomic-embed-text:latest"}</div><div class="m-rt">Ollama · ${loaded ? "Q4_K_M · 4.9 GB" : "F16 · 262 MB"}</div></div>
+        return `<div class="row" ${loaded ? "data-loaded" : ""}><div><div class="m-id">${loaded ? "qwen3:8b" : "nomic-embed-text:latest"}</div><div class="m-rt">Ollama · ${loaded ? "Q4_K_M · 4,9 GB" : "F16 · 262 MB"}</div></div>
       <span class="kind">${icon(loaded ? "chat" : "vector", 14)}${loaded ? "Chat" : "Embedding"}</span>
-      <div class="mem"><div class="mem-bar ${busy ? "busy" : ""}"><span style="width:${loaded ? 62 : 0}%"></span></div><span class="mem-text">${busy ? "carregando…" : loaded ? "5.2 GB VRAM · 0 B RAM" : "fora da memória"}</span></div>
+      <div class="mem"><div class="mem-bar ${busy ? "busy" : ""}"><span style="width:${loaded ? 62 : 0}%"></span></div><span class="mem-text">${busy ? "carregando…" : loaded ? "5,2 GB VRAM · 0 B RAM" : "fora da memória"}</span></div>
       ${loaded ? `<button class="btn sm">${icon("unload", 14)}Descarregar</button>` : `<button class="btn sm primary" data-demo>${icon("load", 14)}Carregar</button>`}</div>`;
       }
       const drawRows = (busy) => {
@@ -1527,7 +1528,7 @@
       $("toasts").innerHTML = [
         ["error", "Falha ao ligar (LM Studio): Timed out waiting for LM Studio daemon to start."],
         ["warning", "Ollama parou inesperadamente."],
-        ["info", "qwen3:8b carregado · 5.2 GB"],
+        ["info", "qwen3:8b carregado · 5,2 GB"],
       ]
         .map(
           ([l, m]) =>
@@ -1537,7 +1538,7 @@
       $("events").innerHTML = [
         ["var(--ok)", "Ollama ligado"],
         ["var(--warn)", "carregando qwen3:8b"],
-        ["var(--ember)", "qwen3:8b carregado · 5.2 GB"],
+        ["var(--ember)", "qwen3:8b carregado · 5,2 GB"],
         ["var(--err)", "LM Studio em erro"],
       ]
         .map(
@@ -1548,9 +1549,9 @@
 
       const CIRC = 2 * Math.PI * 74;
       const coreData = {
-        running: [0.33, "5.2 GB", "1 na memória"],
+        running: [0.33, "5,2 GB", "1 na memória"],
         starting: [0, "0 GB", "ligando"],
-        stopping: [0.33, "5.2 GB", "desligando"],
+        stopping: [0.33, "5,2 GB", "desligando"],
         stopped: [0, "0 GB", "frio"],
         error: [0, "—", "erro"],
         not_installed: [0, "", "ausente"],

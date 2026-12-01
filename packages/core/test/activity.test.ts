@@ -51,7 +51,7 @@ describe("activity", () => {
     const loading = runtime({ pendingAction: { kind: "load", modelId: "qwen3:8b" } });
     expect(diffRuntimes([runtime()], [loading]).map((e) => e.kind)).toEqual(["loading"]);
     expect(diffRuntimes([loading], [loaded()]).map((e) => e.text)).toEqual([
-      "qwen3:8b carregado · 5.2 GB",
+      "qwen3:8b carregado · 5,2 GB",
     ]);
     expect(diffRuntimes([loaded()], [runtime()]).map((e) => e.text)).toEqual([
       "qwen3:8b saiu da memória",
@@ -67,7 +67,7 @@ describe("activity", () => {
     log.observe([runtime()]);
     log.observe([loaded()]);
     expect(log.list().map((e) => [e.id, e.text])).toEqual([
-      [3, "qwen3:8b carregado · 5.2 GB"],
+      [3, "qwen3:8b carregado · 5,2 GB"],
       [2, "Ollama ligado"],
     ]);
     expect(log.list()[0]!.at).toBe("2026-01-01T10:00:00.000Z");

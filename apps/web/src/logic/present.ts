@@ -51,6 +51,14 @@ export function modelControls(r: RuntimeView, m: Model): ModelControls {
   };
 }
 
+/** A number as Brazilians write it: "5,2", "164.716". */
+export function fmtNum(v: number, digits = 0): string {
+  return v.toLocaleString("pt-BR", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+}
+
 export function formatBytes(bytes: number | null): string {
   if (bytes === null) return "—";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -60,7 +68,7 @@ export function formatBytes(bytes: number | null): string {
     v /= 1024;
     i++;
   }
-  return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
+  return `${fmtNum(v, v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
 export function memoryLabel(m: Model): string | null {

@@ -195,7 +195,8 @@
       b /= 1024;
       i++;
     }
-    return `${b.toFixed(b >= 10 || i === 0 ? 0 : 1)} ${u[i]}`;
+    const d = b >= 10 || i === 0 ? 0 : 1;
+    return `${b.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })} ${u[i]}`;
   };
   window.STATE_LABEL = {
     not_installed: "Não instalado",

@@ -20,6 +20,13 @@ export interface DashboardViewProps {
   onClearHistory: () => void;
 }
 
+type Tab = "control" | "usage" | "history";
+const TABS: [Tab, string][] = [
+  ["control", "Controle"],
+  ["usage", "Desempenho"],
+  ["history", "Histórico"],
+];
+
 type Filter = "all" | "chat" | "embedding" | "loaded";
 const FILTERS: [Filter, string][] = [
   ["all", "Todos"],
@@ -57,7 +64,7 @@ export function DashboardView({
   onClearHistory,
 }: DashboardViewProps) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [tab, setTab] = useState<"control" | "usage" | "history">("control");
+  const [tab, setTab] = useState<Tab>("control");
   const total = snapshot?.system.totalRamBytes ?? 0;
   const used = snapshot ? total - snapshot.system.freeRamBytes : 0;
   const models = snapshot?.runtimes.flatMap((r) => r.models.map((m) => ({ r, m }))) ?? [];
@@ -74,23 +81,44 @@ export function DashboardView({
           <span className="brand-mark" />
           LLM Local
         </div>
-        <nav className="chips tabs" aria-label="Seções">
-          <button
-            className={`chip ${tab === "control" ? "on" : ""}`}
-            onClick={() => setTab("control")}
-          >
-            Controle
-          </button>
-          <button className={`chip ${tab === "usage" ? "on" : ""}`} onClick={() => setTab("usage")}>
-            Desempenho
-          </button>
-          <button
-            className={`chip ${tab === "history" ? "on" : ""}`}
-            onClick={() => setTab("history")}
-          >
-            Histórico
-          </button>
-        </nav>
+        <div
+          className="chips tabs"
+          role="tablist"
+          aria-label="Seções"
+          onKeyDown={(e) => {
+            // Arrow keys move between tabs (Home/End jump), like any tab strip.
+            const i = TABS.findIndex(([k]) => k === tab);
+            const next =
+              e.key === "ArrowRight"
+                ? (i + 1) % TABS.length
+                : e.key === "ArrowLeft"
+                  ? (i - 1 + TABS.length) % TABS.length
+                  : e.key === "Home"
+                    ? 0
+                    : e.key === "End"
+                      ? TABS.length - 1
+                      : -1;
+            if (next < 0) return;
+            e.preventDefault();
+            setTab(TABS[next]![0]);
+            document.getElementById(`tab-${TABS[next]![0]}`)?.focus();
+          }}
+        >
+          {TABS.map(([key, label]) => (
+            <button
+              key={key}
+              id={`tab-${key}`}
+              role="tab"
+              aria-selected={tab === key}
+              aria-controls="view"
+              tabIndex={tab === key ? 0 : -1}
+              className={`chip ${tab === key ? "on" : ""}`}
+              onClick={() => setTab(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <span
           className={`live ${connected ? "" : "off"}`}
           title={connected ? "Conectado ao daemon em 127.0.0.1:4317" : undefined}
@@ -113,7 +141,7 @@ export function DashboardView({
         )}
       </header>
 
-      <main className="view">
+      <main className="view" id="view" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === "usage" ? (
           <PerformanceView snapshot={snapshot} metrics={metrics} />
         ) : tab === "history" ? (
@@ -166,6 +194,7 @@ export function DashboardView({
                     <button
                       key={f}
                       className={`chip ${filter === f ? "on" : ""}`}
+                      aria-pressed={filter === f}
                       onClick={() => setFilter(f)}
                     >
                       {label}
