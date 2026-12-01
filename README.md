@@ -50,7 +50,7 @@ Apagar `activity.json` ou usar **Limpar histórico** zera o histórico. Nenhum a
 
 - **"A porta 4317 está ocupada"** — outro programa usa a porta: feche-o ou defina `LLM_LOCAL_PORT`.
 - **Ollama não liga pelo painel** — o motivo aparece no aviso e em `%TEMP%\llm-local\ollama.stderr.log`. A primeira partida pode levar ~40 s (detecção da GPU).
-- **LM Studio não liga** — na máquina de referência, `lms server start` falha por um `llmster-pid.lock` antigo do próprio LM Studio (o app não mexe nele). Enquanto isso, ligue o servidor pelo próprio LM Studio: o painel o detecta e passa a controlar os modelos.
+- **LM Studio não liga** — na máquina de referência, `lms server start` falha por um `llmster-pid.lock` antigo do próprio LM Studio (o app não mexe nele). Enquanto isso, ligue o servidor pelo próprio LM Studio: o painel detecta o servidor ligado e mostra os modelos.
 
 ## Desenvolvimento
 
