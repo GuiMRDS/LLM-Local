@@ -80,13 +80,13 @@ Adapters:
 ```ts
 interface CommandRunner {
   run(file, args, { timeoutMs }): Promise<{ exitCode; stdout; stderr }>;
-  spawn(file, args): SpawnedProcess; // { pid, exited: Promise<{code, stderrTail}> }
+  spawn(file, args): Promise<SpawnedProcess>; // { pid, exited: Promise<{code, stderrTail}> }
   killTree(pid): Promise<void>;
   killImage(imageName): Promise<void>;
 }
 ```
 
-Two adapters: `NodeCommandRunner` (child_process + `taskkill`, with an allowlist of executables fixed at construction) and `RecordingCommandRunner` (tests). HTTP needs no seam: adapter tests point the base URL at a local fake HTTP server serving payloads captured from the real Runtimes.
+Two adapters: `NodeCommandRunner` (child_process + `taskkill`, with an allowlist of executables fixed at construction) and `RecordingCommandRunner` (tests). On Windows `spawn` goes through a short-lived launcher so the Runtime is not in the Daemon's process tree and survives even a tree kill of the Daemon (ADR-0006); its stderr goes to `%TEMP%\llm-local\<exe>.stderr.log`. HTTP needs no seam: adapter tests point the base URL at a local fake HTTP server serving payloads captured from the real Runtimes.
 
 ### `RuntimeSupervisor` (deep module, `packages/core`)
 

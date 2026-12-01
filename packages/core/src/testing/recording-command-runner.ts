@@ -29,7 +29,7 @@ export function createRecordingCommandRunner(): RecordingCommandRunner {
       const r = match ? (typeof match[1] === "function" ? match[1]() : match[1]) : {};
       return { exitCode: 0, stdout: "", stderr: "", ...r };
     },
-    spawn(file, args): SpawnedProcess {
+    async spawn(file, args): Promise<SpawnedProcess> {
       runner.calls.push(`spawn ${[file, ...args].join(" ")}`);
       runner.onSpawn?.(file, args);
       const exited = new Promise<{ code: number | null; stderrTail: string }>((resolve) => {
