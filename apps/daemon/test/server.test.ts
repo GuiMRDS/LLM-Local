@@ -5,6 +5,7 @@ import { get as httpGet, type IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
 import {
   createActivityLog,
+  createServerDirectory,
   createSupervisor,
   type RuntimeSupervisor,
 } from "@reator-llm-local/core";
@@ -207,6 +208,35 @@ describe("activity endpoint", () => {
     });
     expect(cleared.statusCode).toBe(200);
     expect((await app.inject({ url: "/api/activity", headers: HOST })).json()).toEqual([]);
+    await app.close();
+    await supervisor.dispose();
+  });
+});
+
+describe("servers endpoints", () => {
+  it("lists, adds (validated), removes; nothing answers on the test ports", async () => {
+    const supervisor = createSupervisor({
+      providers: [new FakeProvider({ id: "ollama", displayName: "Ollama" })],
+      systemMemory: () => ({ totalRamBytes: 1, freeRamBytes: 1 }),
+    });
+    const servers = createServerDirectory({ known: [{ name: "Nada", port: 1 }] });
+    await servers.start();
+    const app = await buildServer({ supervisor, servers, port: PORT });
+    const post = (url: string, payload: unknown) =>
+      app.inject({ method: "POST", url, headers: json, payload: JSON.stringify(payload) });
+
+    expect((await app.inject({ url: "/api/servers", headers: HOST })).json()).toEqual([]);
+    expect((await post("/api/servers", { url: "ftp://x" })).statusCode).toBe(400);
+    const added = await post("/api/servers", { url: "127.0.0.1:1" });
+    expect(added.json()).toMatchObject({
+      url: "http://127.0.0.1:1",
+      source: "manual",
+      online: false,
+    });
+    expect((await post("/api/servers/refresh", {})).json()).toHaveLength(1);
+    expect((await post("/api/servers/remove", { url: "http://127.0.0.1:1" })).statusCode).toBe(200);
+    expect((await app.inject({ url: "/api/servers", headers: HOST })).json()).toEqual([]);
+    servers.stop();
     await app.close();
     await supervisor.dispose();
   });

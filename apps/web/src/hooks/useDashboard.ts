@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Action, ActivityEvent, Metrics, Notice, Snapshot } from "@reator-llm-local/shared";
+import type {
+  Action,
+  ActivityEvent,
+  LocalServer,
+  Metrics,
+  Notice,
+  Snapshot,
+} from "@reator-llm-local/shared";
 import { createDaemonClient, DaemonError, type DaemonClient } from "../api/daemon-client.ts";
 
 const MAX_NOTICES = 20;
@@ -19,6 +26,12 @@ export interface Dashboard {
   dismissNotice: (id: string) => void;
   /** Asks the Daemon to forget the activity history (the list updates via the stream). */
   clearActivity: () => Promise<void>;
+  /** Local AI servers, as the Daemon last checked them. */
+  servers: LocalServer[];
+  refreshServers: () => Promise<void>;
+  /** Resolves to an error message to show next to the field, or null when added. */
+  addServer: (url: string) => Promise<string | null>;
+  removeServer: (url: string) => Promise<void>;
 }
 
 let localSeq = 0;
@@ -31,6 +44,7 @@ export function useDashboard(client?: DaemonClient): Dashboard {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [metrics, setMetrics] = useState<Metrics[]>([]);
+  const [servers, setServers] = useState<LocalServer[]>([]);
 
   const onMetrics = useCallback((m: Metrics) => {
     setMetrics((prev) => [...prev, m].slice(-MAX_METRICS));
@@ -45,6 +59,7 @@ export function useDashboard(client?: DaemonClient): Dashboard {
       clientRef.current.connect({
         onSnapshot: setSnapshot,
         onActivity: setEvents,
+        onServers: setServers,
         onNotice: pushNotice,
         onConnectionChange: setConnected,
         onMetrics,
@@ -96,7 +111,26 @@ export function useDashboard(client?: DaemonClient): Dashboard {
     }
   }, [pushNotice]);
 
+  const refreshServers = useCallback(async () => {
+    await clientRef.current.refreshServers().catch(() => {});
+  }, []);
+  const addServer = useCallback(async (url: string) => {
+    try {
+      await clientRef.current.addServer(url);
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  }, []);
+  const removeServer = useCallback(async (url: string) => {
+    await clientRef.current.removeServer(url).catch(() => {});
+  }, []);
+
   return {
+    servers,
+    refreshServers,
+    addServer,
+    removeServer,
     snapshot,
     connected,
     notices,

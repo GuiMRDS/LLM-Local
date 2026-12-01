@@ -114,6 +114,7 @@ export const SSE_EVENTS = {
   notice: "notice",
   metrics: "metrics",
   activity: "activity",
+  servers: "servers",
 } as const;
 
 export const ActivityKind = z.enum([
@@ -206,3 +207,22 @@ export const Metrics = z.object({
   runtimes: z.array(RuntimeUsage),
 });
 export type Metrics = z.infer<typeof Metrics>;
+
+export const ServerApi = z.enum(["ollama", "openai"]);
+export type ServerApi = z.infer<typeof ServerApi>;
+
+/** A local AI server found on a well-known port, or an address the user added. */
+export const LocalServer = z.object({
+  /** Base address, e.g. http://127.0.0.1:11434. */
+  url: z.string(),
+  name: z.string(),
+  source: z.enum(["known", "manual"]),
+  /** Set when the Daemon also controls it (Controle tab). */
+  runtimeId: z.string().nullable(),
+  online: z.boolean(),
+  apis: z.array(ServerApi),
+  version: z.string().nullable(),
+  models: z.array(z.string()),
+  checkedAt: z.string(),
+});
+export type LocalServer = z.infer<typeof LocalServer>;

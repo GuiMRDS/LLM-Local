@@ -2,6 +2,7 @@ import {
   Action,
   ActivityEvent,
   ApiError,
+  LocalServer,
   Metrics,
   Notice,
   Snapshot,
@@ -25,6 +26,8 @@ export interface DaemonHandlers {
   onMetrics?(m: Metrics): void;
   /** The Daemon's saved activity history, newest first (whole list on every change). */
   onActivity?(events: ActivityEvent[]): void;
+  /** Local AI servers (well-known ports + added addresses). */
+  onServers?(servers: LocalServer[]): void;
 }
 
 /** The UI's only way to reach the Daemon. Swap it for a fake in tests. */
@@ -35,6 +38,11 @@ export interface DaemonClient {
   perform(action: Action): Promise<void>;
   /** Forgets the Daemon's activity history; throws DaemonError on failure. */
   clearActivity(): Promise<void>;
+  /** Checks every server address now. */
+  refreshServers(): Promise<void>;
+  /** Adds an address (maybe another machine); throws DaemonError when it's invalid. */
+  addServer(url: string): Promise<void>;
+  removeServer(url: string): Promise<void>;
 }
 
 /** JSON POST to the Daemon; any non-2xx becomes a DaemonError. */
@@ -80,11 +88,21 @@ export function createDaemonClient(baseUrl = ""): DaemonClient {
         );
         if (parsed.success) h.onActivity?.(parsed.data);
       });
+      es.addEventListener(SSE_EVENTS.servers, (e) => {
+        const parsed = LocalServer.array().safeParse(
+          JSON.parse((e as MessageEvent<string>).data) as unknown,
+        );
+        if (parsed.success) h.onServers?.(parsed.data);
+      });
       return () => es.close();
     },
 
     perform: (action) => post(`${baseUrl}/api/actions`, Action.parse(action)),
 
     clearActivity: () => post(`${baseUrl}/api/activity/clear`, {}),
+
+    refreshServers: () => post(`${baseUrl}/api/servers/refresh`, {}),
+    addServer: (url) => post(`${baseUrl}/api/servers`, { url }),
+    removeServer: (url) => post(`${baseUrl}/api/servers/remove`, { url }),
   };
 }

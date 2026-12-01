@@ -4,6 +4,8 @@ import fastifyStatic from "@fastify/static";
 import {
   SupervisorError,
   type ActivityLog,
+  InvalidServerUrlError,
+  type ServerDirectory,
   type MetricsMonitor,
   type RuntimeSupervisor,
 } from "@reator-llm-local/core";
@@ -15,6 +17,8 @@ export interface ServerOptions {
   metrics?: MetricsMonitor;
   /** Persistent history of what changed in the Runtimes (optional). */
   activity?: ActivityLog;
+  /** Local AI servers: well-known ports + addresses the user added (optional). */
+  servers?: ServerDirectory;
   /** Built web UI (apps/web/dist). Skipped if missing. */
   webDir?: string;
   /** Host headers accepted (DNS-rebinding guard). Default: localhost/127.0.0.1 on `port`. */
@@ -63,6 +67,38 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
 
   app.get("/api/activity", () => opts.activity?.list() ?? []);
 
+  app.get("/api/servers", () => opts.servers?.list() ?? []);
+
+  /** Checks every address now (the Servidores tab calls it when it opens). */
+  app.post("/api/servers/refresh", async () => {
+    await opts.servers?.refresh();
+    return opts.servers?.list() ?? [];
+  });
+
+  app.post("/api/servers", async (req, reply) => {
+    const url = (req.body as { url?: unknown } | null)?.url;
+    if (!opts.servers || typeof url !== "string") {
+      return reply.code(400).send({ error: "bad_request", message: "Informe o endereço (url)." });
+    }
+    try {
+      return await opts.servers.add(url);
+    } catch (err) {
+      if (err instanceof InvalidServerUrlError) {
+        return reply.code(400).send({ error: "bad_request", message: err.message });
+      }
+      throw err;
+    }
+  });
+
+  app.post("/api/servers/remove", async (req, reply) => {
+    const url = (req.body as { url?: unknown } | null)?.url;
+    if (!opts.servers || typeof url !== "string") {
+      return reply.code(400).send({ error: "bad_request", message: "Informe o endereço (url)." });
+    }
+    await opts.servers.remove(url);
+    return { ok: true };
+  });
+
   app.post("/api/activity/clear", (_req, reply) => {
     if (!opts.activity)
       return reply.code(404).send({ error: "not_found", message: "Sem histórico." });
@@ -88,6 +124,8 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
     );
     if (opts.activity) send(SSE_EVENTS.activity, opts.activity.list());
     const unsubscribeActivity = opts.activity?.subscribe((list) => send(SSE_EVENTS.activity, list));
+    if (opts.servers) send(SSE_EVENTS.servers, opts.servers.list());
+    const unsubscribeServers = opts.servers?.subscribe((list) => send(SSE_EVENTS.servers, list));
     const latest = opts.metrics?.latest();
     if (latest) send(SSE_EVENTS.metrics, latest);
     const unsubscribeMetrics = opts.metrics?.subscribe((m) => send(SSE_EVENTS.metrics, m));
@@ -96,6 +134,7 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
       unsubscribe();
       unsubscribeMetrics?.();
       unsubscribeActivity?.();
+      unsubscribeServers?.();
       clearInterval(ping);
     });
   });
