@@ -14,6 +14,7 @@ import {
   modelControls,
   runtimeControls,
   formatBytes,
+  fmtNum,
   memoryLabel,
   gaugeFraction,
   loadedBytes,
@@ -151,13 +152,17 @@ describe("presentation rules", () => {
       loaded: { totalBytes: 5e9, vramBytes: 5e9, ramBytes: 0, expiresAt: null },
     };
     expect(modelControls(r, loaded)).toMatchObject({ loaded: true, canUnload: true });
-    expect(memoryLabel(loaded)).toBe("4.7 GB VRAM · 0 B RAM");
+    expect(memoryLabel(loaded)).toBe("4,7 GB VRAM · 0 B RAM");
   });
 
   it("formats bytes", () => {
     expect(formatBytes(null)).toBe("—");
     expect(formatBytes(274302450)).toBe("262 MB");
-    expect(formatBytes(5225388164)).toBe("4.9 GB");
+    expect(formatBytes(5225388164)).toBe("4,9 GB");
+    // Brazilian format everywhere: decimal comma, thousands dot.
+    expect(fmtNum(164716)).toBe("164.716");
+    expect(fmtNum(3.6, 2)).toBe("3,60");
+    expect(formatBytes(1.5 * 1024 ** 4)).toBe("1,5 TB");
   });
 });
 
@@ -229,7 +234,7 @@ describe("Desempenho (Task Manager view)", () => {
   it("formats like Task Manager", () => {
     expect(formatUptime(90061)).toBe("1:01:01:01");
     expect(formatRate(50_000)).toBe("400 Kbps");
-    expect(formatRate(1000)).toBe("8.0 Kbps");
+    expect(formatRate(1000)).toBe("8,0 Kbps");
     expect(niceMax(420_000, 1e5)).toBe(500_000);
     expect(niceMax(10, 1e5)).toBe(1e5);
   });
@@ -251,8 +256,8 @@ describe("Desempenho (Task Manager view)", () => {
     ]);
     expect(rs[3]!.graph.maxLabel).toBe("500 Kbps");
     const agent = rs[5]!;
-    expect(agent).toMatchObject({ group: "agent", name: "Ollama", summary: "5.0%  5.6 GB" });
-    expect(agent.stats.find((s) => s.label === "VRAM")!.value).toBe("4.7 GB");
+    expect(agent).toMatchObject({ group: "agent", name: "Ollama", summary: "5,0%  5,6 GB" });
+    expect(agent.stats.find((s) => s.label === "VRAM")!.value).toBe("4,7 GB");
     expect(perfResources([], [])).toEqual([]);
   });
 

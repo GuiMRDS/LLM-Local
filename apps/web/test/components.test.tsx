@@ -165,7 +165,7 @@ describe("Histórico", () => {
       durationMs: 600_000,
       activeMs: 60_000,
     }),
-    ev(2, "loaded", "qwen3:8b carregado · 5.2 GB", { modelId: "qwen3:8b", bytes: 5.6e9 }),
+    ev(2, "loaded", "qwen3:8b carregado · 5,2 GB", { modelId: "qwen3:8b", bytes: 5.6e9 }),
   ];
 
   it("shows usage per model and the timeline details", () => {

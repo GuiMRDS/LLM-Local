@@ -35,7 +35,13 @@ function gb(bytes: number | null): string {
     v /= 1024;
     i++;
   }
-  return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
+  const digits = v >= 10 || i === 0 ? 0 : 1;
+  // pt-BR, like the rest of the UI: "5,2 GB".
+  const n = v.toLocaleString("pt-BR", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return `${n} ${units[i]}`;
 }
 
 const modelInfo = (m: Model): ActivityEvent["model"] => ({
