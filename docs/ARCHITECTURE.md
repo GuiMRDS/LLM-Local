@@ -133,6 +133,22 @@ interface ActivityLog {
 
 Turns consecutive Snapshots into `ActivityEvent`s ("Ollama ligado", "qwen3:8b carregado · 5.2 GB", "… saiu da memória") with the model's details and durations: start-up time, load time, time in memory, time switched on, and busy time while loaded (Runtime processes above 10% GPU or 20% CPU). Keeps the newest 200 in `%LOCALAPPDATA%\reator-llm-local\activity.json` with a `lastId` so ids never go back (ADR-0004).
 
+### `ServerDirectory` (`packages/core/src/servers.ts`)
+
+```ts
+interface ServerDirectory {
+  start(): Promise<void>; // loads servers.json, checks once, then every 15 s
+  stop(): void;
+  list(): LocalServer[];
+  refresh(): Promise<void>; // check now (the Servidores tab calls it when it opens)
+  add(input: string): Promise<LocalServer>; // normalized http(s) base URL, no credentials
+  remove(url: string): Promise<void>;
+  subscribe(listener: (servers: LocalServer[]) => void): () => void;
+}
+```
+
+Finds local AI servers: the well-known ports of this machine (Ollama 11434, LM Studio 1234, llama.cpp/LocalAI 8080, vLLM 8000, text-generation-webui 5000, KoboldCpp 5001, Jan 1337, GPT4All 4891) plus addresses the user added, which may be other machines. `probeServer` only sends GETs with a 1.5 s timeout: `/api/version` + `/api/tags` (Ollama API) and `/v1/models` (OpenAI-compatible). Known ports are listed only while they answer; added addresses always (online or not), kept in `servers.json`. Read-only by design: nothing here starts or stops a server (ADR-0008).
+
 ### Daemon (`apps/daemon`)
 
 `buildServer({ supervisor, metrics, activity, webDir, port })` → Fastify instance, bound to `127.0.0.1:4317`. `main.ts` takes the activity baseline after the Supervisor's first detection, then feeds it every Snapshot and Metrics sample.
@@ -142,7 +158,8 @@ Turns consecutive Snapshots into `ActivityEvent`s ("Ollama ligado", "qwen3:8b ca
 - `GET /api/metrics` → latest `Metrics` (or `null` before the first sample)
 - `GET /api/activity` → `ActivityEvent[]`, newest first
 - `POST /api/activity/clear` → forgets the history
-- `GET /api/events` → SSE: `snapshot` (whole Snapshot, it's small), `notice`, `metrics` (every sample, ~2.5 s) and `activity` (the whole list after every change). On connect it sends the current Snapshot, the history and the latest Metrics.
+- `GET /api/servers` → `LocalServer[]`; `POST /api/servers/refresh` checks now; `POST /api/servers` `{ url }` adds (400 when invalid); `POST /api/servers/remove` `{ url }`
+- `GET /api/events` → SSE: `snapshot` (whole Snapshot, it's small), `notice`, `metrics` (every sample, ~2.5 s) and `activity` (the whole list after every change) and `servers` (the whole list when it changes). On connect it sends the current Snapshot, the history and the latest Metrics.
 - `POST /api/actions` with an `Action` body (`{ kind, runtimeId, modelId? }`). It waits for the Action to finish. Errors: 404 not_found, 409 conflict, 422 not_allowed, 502 action_failed. Model ids go in the body because LM Studio keys contain `/`. `{ kind: "cancel", runtimeId }` aborts the start or load in progress and answers when it has been undone; the cancelled request then answers `200 { ok: false, cancelled: true }` (not an error).
 - `/*` → `apps/web/dist`
 
@@ -156,11 +173,11 @@ Logic (no JSX, tested):
 
 - `api/daemon-client.ts`: the only way to reach the Daemon (EventSource + JSON POSTs, zod-validated). Swapped for a fake in tests.
 - `hooks/useDashboard.ts`: exposes `{ snapshot, connected, notices, events, metrics, perform, dismissNotice, clearActivity }`; keeps ~6 min of Metrics.
-- `logic/present.ts` (labels, which buttons are enabled, bytes), `logic/performance.ts` (the Desempenho view model: resources, 60 s series, scales, stats), `logic/history.ts` (durations, event details, usage per model, days).
+- `logic/present.ts` (labels, which buttons are enabled, bytes), `logic/performance.ts` (the Desempenho view model: resources, 60 s series, scales, stats), `logic/history.ts` (durations, event details, usage per model, days), `logic/servers.ts` (endpoints to copy, labels, order).
 
 Visual (props in, callbacks out; the Reator DS in `styles.css`):
 
-- `DashboardView` (top bar, tabs, full-screen layout), `RuntimeCard`, `Gauge`, `ModelRow`, `ActivityMenu`, `PerformanceView` + `PerfChart`, `HistoryView`, `NoticeList`, `Icon`.
+- `DashboardView` (top bar, tabs, full-screen layout), `RuntimeCard`, `Gauge`, `ModelRow`, `ActivityMenu`, `PerformanceView` (two columns: computer | local AI, each with its own pick) + `PerfChart`, `ServersView`, `HistoryView`, `NoticeList`, `Icon`.
 
 Each tab fits the viewport (no page scroll) from ~900×600 up; long lists scroll inside their panel; below that the page scrolls normally.
 

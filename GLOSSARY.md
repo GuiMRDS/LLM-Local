@@ -70,5 +70,12 @@ _Avoid_: log, eventos da sessão
 **Tempo na memória**:
 Quanto tempo uma Instância carregada existiu, de "carregado" até "saiu da memória".
 
+**Servidor local** (_LocalServer_):
+Qualquer servidor de IA que responde a uma API conhecida (a do Ollama ou a compatível com OpenAI), nesta máquina ou em outra cujo endereço o usuário adicionou. Pode ou não ser um Runtime controlado pelo Reator; os que não são aparecem só para leitura.
+_Avoid_: endpoint, host
+
+**Toda a IA**:
+A soma de todos os Runtimes na aba Desempenho, comparada com a máquina inteira: que fatia da GPU, da VRAM e da CPU a IA está usando.
+
 **Tempo em uso**:
 A parte do Tempo na memória em que o Runtime estava de fato trabalhando (GPU acima de 10% ou CPU acima de 20%). É uma estimativa: com dois Modelos do mesmo Runtime carregados, os dois recebem o mesmo tempo.

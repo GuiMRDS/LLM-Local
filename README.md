@@ -10,12 +10,13 @@ Painel local (web + desktop) para ver e controlar os runtimes de IA instalados n
 
 ## O que ele faz
 
-| Aba            | O que mostra                                                                                                                                                                                                                                                                 |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Controle**   | Cada runtime como um núcleo (anel de memória, estado ao vivo) com **Ligar/Desligar**, e a biblioteca de modelos com **Carregar/Descarregar**, filtros e uso de RAM/VRAM. Enquanto algo liga ou carrega, **Cancelar** interrompe e desfaz (sem tocar nos arquivos do modelo). |
-| **Desempenho** | No formato do Gerenciador de Tarefas do Windows: CPU, Memória, Disco, Rede e GPU da máquina e, em "Agente local", cada runtime (GPU, CPU, VRAM e memória dos processos dele). Gráficos dos últimos 60 s; cada gráfico também pode ser visto como **Tabela**.                 |
-| **Histórico**  | Uso por modelo (vezes carregado, tempo na memória, tempo em uso) e a linha do tempo de tudo que aconteceu, com detalhes do modelo e durações. Botão **Limpar histórico** (com confirmação).                                                                                  |
-| Topo (todas)   | Último evento + **Atividade** (histórico rápido com contador de novos), conexão com o daemon e RAM.                                                                                                                                                                          |
+| Aba            | O que mostra                                                                                                                                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Controle**   | Cada runtime como um núcleo (anel de memória, estado ao vivo) com **Ligar/Desligar**, e a biblioteca de modelos com **Carregar/Descarregar**, filtros e uso de RAM/VRAM. Enquanto algo liga ou carrega, **Cancelar** interrompe e desfaz (sem tocar nos arquivos do modelo).                                       |
+| **Desempenho** | Duas colunas lado a lado: **Computador** (CPU, Memória, Disco, Rede, GPU, no formato do Gerenciador de Tarefas) e **IA local** ("Toda a IA" — quanto da máquina a IA usa — e cada runtime: GPU, CPU, VRAM e memória dos processos dele). Gráficos dos últimos 60 s; cada um também pode ser visto como **Tabela**. |
+| **Servidores** | Todo servidor de IA que responde nesta máquina (portas conhecidas: Ollama, LM Studio, llama.cpp, vLLM, KoboldCpp, Jan…) e os endereços que você adicionar, inclusive de outras máquinas: endereço para copiar (API do Ollama e compatível com OpenAI) e modelos expostos. Só leitura.                              |
+| **Histórico**  | Uso por modelo (vezes carregado, tempo na memória, tempo em uso) e a linha do tempo de tudo que aconteceu, com detalhes do modelo e durações. Botão **Limpar histórico** (com confirmação).                                                                                                                        |
+| Topo (todas)   | Último evento + **Atividade** (histórico rápido com contador de novos), conexão com o daemon e RAM.                                                                                                                                                                                                                |
 
 - **Tela inteira, sem rolagem** a partir de ~900×600; listas longas rolam dentro do próprio painel. Em telas menores (celular) a página rola normalmente.
 - **Números em pt-BR** em todo lugar: "5,2 GB", "3,92 GHz", "164.716".
@@ -23,7 +24,7 @@ Painel local (web + desktop) para ver e controlar os runtimes de IA instalados n
 
 ## Uso
 
-Requer Node 24 e Windows 11 (as métricas de GPU, disco e processos usam contadores do Windows; em outros sistemas só CPU e RAM).
+Requer Node 24 e Windows 11 (as métricas de GPU, disco e processos usam contadores do Windows; em outros sistemas só CPU e RAM). Rodar em qualquer máquina — Linux, macOS, servidores, com acesso pela rede opcional — está decidido no [ADR-0008](docs/adr/0008-any-machine-server-optional.md) e entra no final, junto com o instalador.
 
 ```sh
 npm install
@@ -41,10 +42,10 @@ npm run desktop    # app Electron: usa o daemon se já estiver rodando, senão i
 
 ### Arquivos que o app grava
 
-| Onde                               | O quê                                                                                                                        |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `%LOCALAPPDATA%\reator-llm-local\` | `cache.json` (última lista de modelos de cada runtime) e `activity.json` (histórico, últimos 200 eventos).                   |
-| `%TEMP%\reator-llm-local\`         | `<runtime>.stderr.log` e `.stdout.log`: o que o runtime iniciado pelo daemon escreveu (zerados a cada vez que ele é ligado). |
+| Onde                               | O quê                                                                                                                                                                   |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `%LOCALAPPDATA%\reator-llm-local\` | `cache.json` (última lista de modelos de cada runtime), `activity.json` (histórico, últimos 200 eventos) e `servers.json` (endereços de servidores que você adicionou). |
+| `%TEMP%\reator-llm-local\`         | `<runtime>.stderr.log` e `.stdout.log`: o que o runtime iniciado pelo daemon escreveu (zerados a cada vez que ele é ligado).                                            |
 
 O projeto se chamava **LLM Local**: na primeira execução depois da troca de nome, a pasta antiga `%LOCALAPPDATA%\llm-local` é movida para a nova, sem perder histórico nem cache.
 
