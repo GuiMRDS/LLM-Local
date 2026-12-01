@@ -3,8 +3,12 @@ import type { FastifyInstance } from "fastify";
 import type { AddressInfo } from "node:net";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
-import { createActivityLog, createSupervisor, type RuntimeSupervisor } from "@llm-local/core";
-import { FakeProvider } from "@llm-local/core/testing";
+import {
+  createActivityLog,
+  createSupervisor,
+  type RuntimeSupervisor,
+} from "@reator-llm-local/core";
+import { FakeProvider } from "@reator-llm-local/core/testing";
 import { buildServer } from "../src/server.ts";
 
 const PORT = 4317;
@@ -32,7 +36,7 @@ describe("daemon HTTP API", () => {
 
   it("health identifies the app", async () => {
     const res = await app.inject({ url: "/api/health", headers: HOST });
-    expect(res.json()).toEqual({ app: "llm-local", version: "0.0.0" });
+    expect(res.json()).toEqual({ app: "reator-llm-local", version: "0.0.0" });
   });
 
   it("serves the snapshot", async () => {

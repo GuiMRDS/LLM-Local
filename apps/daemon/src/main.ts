@@ -6,6 +6,7 @@ import {
   createActivityLog,
   createFileActivityStore,
   createFileModelCache,
+  resolveDataDir,
   createMetricsMonitor,
   createNodeMetricsSource,
   createWindowsMetricsSource,
@@ -13,13 +14,16 @@ import {
   createSupervisor,
   LmStudioProvider,
   OllamaProvider,
-} from "@llm-local/core";
-import { APP_ID, DEFAULT_PORT } from "@llm-local/shared";
+} from "@reator-llm-local/core";
+import { APP_ID, DEFAULT_PORT } from "@reator-llm-local/shared";
 import { buildServer } from "./server.ts";
 
 const VERSION = "0.1.0";
 const HOST = "127.0.0.1";
-const port = Number(process.env.LLM_LOCAL_PORT ?? DEFAULT_PORT);
+/** REATOR_LLM_LOCAL_* variables; the old LLM_LOCAL_* names still work. */
+const env = (name: string) =>
+  process.env[`REATOR_LLM_LOCAL_${name}`] ?? process.env[`LLM_LOCAL_${name}`];
+const port = Number(env("PORT") ?? DEFAULT_PORT);
 const home = os.homedir();
 const localAppData = process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local");
 
@@ -51,9 +55,13 @@ const metrics = createMetricsMonitor({
   runtimeIds: ["ollama", "lmstudio"],
 });
 
+// %LOCALAPPDATA%\\reator-llm-local (moved from the old llm-local folder on first run).
+const { dir: dataDir, migrated } = resolveDataDir(localAppData);
+if (migrated) console.log(`Dados movidos para ${dataDir}`);
+
 // What changed in the Runtimes, kept across restarts (newest 200).
 const activity = createActivityLog({
-  store: createFileActivityStore(path.join(localAppData, "llm-local", "activity.json")),
+  store: createFileActivityStore(path.join(dataDir, "activity.json")),
 });
 
 const supervisor = createSupervisor({
@@ -69,12 +77,12 @@ const supervisor = createSupervisor({
       runner,
     }),
   ],
-  modelCache: createFileModelCache(path.join(localAppData, "llm-local", "cache.json")),
+  modelCache: createFileModelCache(path.join(dataDir, "cache.json")),
 });
 
 // src/main.ts (tsx) and dist/daemon.mjs (bundle) sit at the same depth under apps/daemon.
 const here = path.dirname(fileURLToPath(import.meta.url));
-const webDir = process.env.LLM_LOCAL_WEB_DIR ?? path.resolve(here, "..", "..", "web", "dist");
+const webDir = env("WEB_DIR") ?? path.resolve(here, "..", "..", "web", "dist");
 
 async function alreadyRunning(): Promise<boolean> {
   try {
@@ -95,11 +103,11 @@ async function main() {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EADDRINUSE") {
       if (await alreadyRunning()) {
-        console.log(`llm-local já está rodando em http://${HOST}:${port}`);
+        console.log(`reator-llm-local já está rodando em http://${HOST}:${port}`);
         process.exit(0);
       }
       console.error(
-        `A porta ${port} está ocupada por outro programa. Libere-a ou defina LLM_LOCAL_PORT.`,
+        `A porta ${port} está ocupada por outro programa. Libere-a ou defina REATOR_LLM_LOCAL_PORT.`,
       );
       process.exit(1);
     }
@@ -115,7 +123,7 @@ async function main() {
   // Busy time per loaded model comes from the Runtime processes' GPU/CPU.
   metrics.subscribe((m) => activity.observeUsage(m.runtimes));
   metrics.start();
-  console.log(`llm-local ouvindo em http://${HOST}:${port}`);
+  console.log(`reator-llm-local ouvindo em http://${HOST}:${port}`);
   if (!existsSync(webDir)) console.log(`(UI não encontrada em ${webDir}; rode npm run build)`);
 
   const shutdown = async () => {

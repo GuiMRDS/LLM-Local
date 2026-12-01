@@ -3,9 +3,10 @@ import path from "node:path";
 import { app, BrowserWindow, dialog, Menu, session, shell, Tray } from "electron";
 
 // Thin shell (ADR-0001): make sure the Daemon runs, then show the UI it serves (ADR-0002).
-const PORT = Number(process.env.LLM_LOCAL_PORT ?? 4317);
+const PORT = Number(process.env.REATOR_LLM_LOCAL_PORT ?? process.env.LLM_LOCAL_PORT ?? 4317);
 const URL_BASE = `http://127.0.0.1:${PORT}`;
 const DAEMON_ENTRY =
+  process.env.REATOR_LLM_LOCAL_DAEMON ??
   process.env.LLM_LOCAL_DAEMON ??
   path.resolve(__dirname, "..", "..", "daemon", "dist", "daemon.mjs");
 
@@ -16,7 +17,7 @@ async function isOurDaemon(): Promise<boolean> {
   try {
     const res = await fetch(`${URL_BASE}/api/health`, { signal: AbortSignal.timeout(1000) });
     const body = (await res.json()) as { app?: unknown } | null;
-    return body?.app === "llm-local";
+    return body?.app === "reator-llm-local";
   } catch {
     return false;
   }
@@ -77,10 +78,10 @@ function showWindow() {
  */
 function createTray() {
   tray = new Tray(ICON);
-  tray.setToolTip("LLM Local");
+  tray.setToolTip("Reator LLM Local");
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "Abrir LLM Local", click: showWindow },
+      { label: "Abrir Reator LLM Local", click: showWindow },
       { type: "separator" },
       {
         label: "Sair",
@@ -102,7 +103,7 @@ function createWindow() {
     height: 860,
     minWidth: 900,
     minHeight: 600,
-    title: "LLM Local",
+    title: "Reator LLM Local",
     icon: ICON,
     show: false,
     backgroundColor: "#07080a",
@@ -122,7 +123,7 @@ function createWindow() {
       toldAboutTray = true;
       tray.displayBalloon({
         iconType: "info",
-        title: "LLM Local continua na bandeja",
+        title: "Reator LLM Local continua na bandeja",
         content:
           "Métricas e histórico seguem sendo medidos. Para encerrar, use Sair no ícone da bandeja.",
       });
@@ -146,7 +147,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("second-instance", showWindow);
 
   // Own taskbar identity (otherwise Windows groups it under Electron's icon).
-  app.setAppUserModelId("local.llm-local");
+  app.setAppUserModelId("local.reator-llm-local");
 
   void app.whenReady().then(async () => {
     // The UI needs no camera, mic, notifications, etc.: deny every permission request.
@@ -155,7 +156,7 @@ if (!app.requestSingleInstanceLock()) {
       await ensureDaemon();
     } catch (err) {
       dialog.showErrorBox(
-        "LLM Local",
+        "Reator LLM Local",
         `Não foi possível iniciar o daemon.\n\n${err instanceof Error ? err.message : String(err)}`,
       );
       app.quit();

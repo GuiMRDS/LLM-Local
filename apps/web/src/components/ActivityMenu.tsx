@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { ActivityEvent } from "@llm-local/shared";
+import type { ActivityEvent } from "@reator-llm-local/shared";
 import { activityColor as COLOR, eventDetails } from "../logic/history.ts";
 
-const SEEN_KEY = "llm-local.activity.seen";
+const SEEN_KEY = "reator-llm-local.activity.seen";
 
 /** Today: hh:mm(:ss). Other days get the date too (the history survives restarts). */
 function when(iso: string, seconds: boolean): string {
@@ -30,7 +30,11 @@ export function ActivityMenu({
 }) {
   const [open, setOpen] = useState(false);
   // "Seen up to" survives reloads too, so the count only shows what's really new.
-  const [seenId, setSeen] = useState(() => Number(localStorage.getItem(SEEN_KEY)) || 0);
+  const [seenId, setSeen] = useState(
+    () =>
+      Number(localStorage.getItem(SEEN_KEY) ?? localStorage.getItem("llm-local.activity.seen")) ||
+      0,
+  );
   const setSeenId = (id: number) => {
     setSeen(id);
     try {

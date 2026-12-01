@@ -1,4 +1,4 @@
-import type { Action, RuntimeView } from "@llm-local/shared";
+import type { Action, RuntimeView } from "@reator-llm-local/shared";
 import {
   formatBytes,
   gaugeFraction,

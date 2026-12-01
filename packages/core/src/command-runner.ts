@@ -75,7 +75,7 @@ function tail(file: string): string {
 
 /** Where a launched Runtime's stderr goes (truncated on every start). */
 export function runtimeLogFile(file: string): string {
-  const dir = path.join(os.tmpdir(), "llm-local");
+  const dir = path.join(os.tmpdir(), "reator-llm-local");
   mkdirSync(dir, { recursive: true });
   return path.join(dir, `${path.basename(file, path.extname(file))}.stderr.log`);
 }

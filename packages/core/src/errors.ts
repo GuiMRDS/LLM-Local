@@ -1,4 +1,4 @@
-import type { ApiError } from "@llm-local/shared";
+import type { ApiError } from "@reator-llm-local/shared";
 
 export class SupervisorError extends Error {
   constructor(

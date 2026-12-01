@@ -1,5 +1,5 @@
 {
-  "name": "@llm-local/daemon",
+  "name": "@reator-llm-local/daemon",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,8 +9,8 @@
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
-    "@llm-local/core": "*",
-    "@llm-local/shared": "*",
+    "@reator-llm-local/core": "*",
+    "@reator-llm-local/shared": "*",
     "fastify": "^5.12.8"
   }
 }

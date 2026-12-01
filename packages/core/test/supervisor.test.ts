@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Notice, Snapshot } from "@llm-local/shared";
+import type { Notice, Snapshot } from "@reator-llm-local/shared";
 import { createSupervisor, type RuntimeSupervisor, type ModelCache } from "../src/index.ts";
 import { FakeProvider, fakeModel } from "../src/testing/index.ts";
 

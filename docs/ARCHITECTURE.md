@@ -86,7 +86,7 @@ interface CommandRunner {
 }
 ```
 
-Two adapters: `NodeCommandRunner` (child_process + `taskkill`, with an allowlist of executables fixed at construction) and `RecordingCommandRunner` (tests). On Windows `spawn` goes through a short-lived launcher so the Runtime is not in the Daemon's process tree and survives even a tree kill of the Daemon (ADR-0006); its stderr goes to `%TEMP%\llm-local\<exe>.stderr.log`. HTTP needs no seam: adapter tests point the base URL at a local fake HTTP server serving payloads captured from the real Runtimes.
+Two adapters: `NodeCommandRunner` (child_process + `taskkill`, with an allowlist of executables fixed at construction) and `RecordingCommandRunner` (tests). On Windows `spawn` goes through a short-lived launcher so the Runtime is not in the Daemon's process tree and survives even a tree kill of the Daemon (ADR-0006); its stderr goes to `%TEMP%\reator-llm-local\<exe>.stderr.log`. HTTP needs no seam: adapter tests point the base URL at a local fake HTTP server serving payloads captured from the real Runtimes.
 
 ### `RuntimeSupervisor` (deep module, `packages/core`)
 
@@ -131,13 +131,13 @@ interface ActivityLog {
 }
 ```
 
-Turns consecutive Snapshots into `ActivityEvent`s ("Ollama ligado", "qwen3:8b carregado · 5.2 GB", "… saiu da memória") with the model's details and durations: start-up time, load time, time in memory, time switched on, and busy time while loaded (Runtime processes above 10% GPU or 20% CPU). Keeps the newest 200 in `%LOCALAPPDATA%\llm-local\activity.json` with a `lastId` so ids never go back (ADR-0004).
+Turns consecutive Snapshots into `ActivityEvent`s ("Ollama ligado", "qwen3:8b carregado · 5.2 GB", "… saiu da memória") with the model's details and durations: start-up time, load time, time in memory, time switched on, and busy time while loaded (Runtime processes above 10% GPU or 20% CPU). Keeps the newest 200 in `%LOCALAPPDATA%\reator-llm-local\activity.json` with a `lastId` so ids never go back (ADR-0004).
 
 ### Daemon (`apps/daemon`)
 
 `buildServer({ supervisor, metrics, activity, webDir, port })` → Fastify instance, bound to `127.0.0.1:4317`. `main.ts` takes the activity baseline after the Supervisor's first detection, then feeds it every Snapshot and Metrics sample.
 
-- `GET /api/health` → `{ app: "llm-local", version }`
+- `GET /api/health` → `{ app: "reator-llm-local", version }`
 - `GET /api/snapshot` → `Snapshot`
 - `GET /api/metrics` → latest `Metrics` (or `null` before the first sample)
 - `GET /api/activity` → `ActivityEvent[]`, newest first
@@ -174,7 +174,7 @@ Numbers are written in Brazilian Portuguese everywhere through one formatter (`f
 
 The window uses the Reator look: `assets/icon.ico|png|svg`, graphite background (no white flash), hidden title bar with tinted native buttons (`titleBarOverlay`); with `?shell=desktop` the UI makes its top bar the drag region. Sandbox, context isolation, no permissions, external links go to the OS browser.
 
-Tray (ADR-0007): closing the window hides it and the app stays in the tray ("Abrir LLM Local", "Sair"), so the Daemon keeps measuring; a second launch shows the window. Packaging is decided in ADR-0007 and deferred.
+Tray (ADR-0007): closing the window hides it and the app stays in the tray ("Abrir Reator LLM Local", "Sair"), so the Daemon keeps measuring; a second launch shows the window. Packaging is decided in ADR-0007 and deferred.
 
 ## Repo layout
 

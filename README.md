@@ -1,6 +1,6 @@
-# LLM Local
+# Reator LLM Local
 
-[![CI](https://github.com/GuiMRDS/LLM-Local/actions/workflows/ci.yml/badge.svg)](https://github.com/GuiMRDS/LLM-Local/actions/workflows/ci.yml)
+[![CI](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/ci.yml/badge.svg)](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/ci.yml)
 
 Painel local (web + desktop) para ver e controlar os runtimes de IA instalados na máquina (Ollama e LM Studio; llama.cpp é reconhecido nas métricas). Tudo roda na sua máquina: nenhum dado sai dela.
 
@@ -39,17 +39,19 @@ npm run desktop    # app Electron: usa o daemon se já estiver rodando, senão i
 
 ### Arquivos que o app grava
 
-| Onde                        | O quê                                                                                                                 |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `%LOCALAPPDATA%\llm-local\` | `cache.json` (última lista de modelos de cada runtime) e `activity.json` (histórico, últimos 200 eventos).            |
-| `%TEMP%\llm-local\`         | `<runtime>.stderr.log`: o que o runtime iniciado pelo daemon escreveu como erro (zerado a cada vez que ele é ligado). |
+| Onde                               | O quê                                                                                                                 |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `%LOCALAPPDATA%\reator-llm-local\` | `cache.json` (última lista de modelos de cada runtime) e `activity.json` (histórico, últimos 200 eventos).            |
+| `%TEMP%\reator-llm-local\`         | `<runtime>.stderr.log`: o que o runtime iniciado pelo daemon escreveu como erro (zerado a cada vez que ele é ligado). |
+
+O projeto se chamava **LLM Local**: na primeira execução depois da troca de nome, a pasta antiga `%LOCALAPPDATA%\llm-local` é movida para a nova, sem perder histórico nem cache.
 
 Apagar `activity.json` ou usar **Limpar histórico** zera o histórico. Nenhum arquivo dos seus modelos ou dos runtimes é tocado.
 
 ### Se algo der errado
 
-- **"A porta 4317 está ocupada"** — outro programa usa a porta: feche-o ou defina `LLM_LOCAL_PORT`.
-- **Ollama não liga pelo painel** — o motivo aparece no aviso e em `%TEMP%\llm-local\ollama.stderr.log`. A primeira partida pode levar ~40 s (detecção da GPU).
+- **"A porta 4317 está ocupada"** — outro programa usa a porta: feche-o ou defina `REATOR_LLM_LOCAL_PORT`.
+- **Ollama não liga pelo painel** — o motivo aparece no aviso e em `%TEMP%\reator-llm-local\ollama.stderr.log`. A primeira partida pode levar ~40 s (detecção da GPU).
 - **LM Studio não liga** — na máquina de referência, `lms server start` falha por um `llmster-pid.lock` antigo do próprio LM Studio (o app não mexe nele). Enquanto isso, ligue o servidor pelo próprio LM Studio: o painel detecta o servidor ligado e mostra os modelos.
 
 ## Desenvolvimento
@@ -72,7 +74,7 @@ npm run build             # web + daemon (o desktop compila no npm run desktop)
 - a cada commit, Husky + lint-staged rodam ESLint (`--max-warnings=0`) e Prettier nos arquivos alterados;
 - a cada push, o [GitHub Actions](.github/workflows/ci.yml) roda no Windows (Node 24): `npm ci`, tipos, lint, formatação, testes e build.
 
-Variáveis: `LLM_LOCAL_PORT` (padrão 4317), `OLLAMA_MODELS`, `LLM_LOCAL_WEB_DIR`, `LLM_LOCAL_DAEMON` (desktop), `INTEGRATION=1` (testes contra o Ollama real).
+Variáveis: `REATOR_LLM_LOCAL_PORT` (padrão 4317), `OLLAMA_MODELS`, `REATOR_LLM_LOCAL_WEB_DIR`, `REATOR_LLM_LOCAL_DAEMON` (desktop), `INTEGRATION=1` (testes contra o Ollama real). Os nomes antigos `LLM_LOCAL_*` continuam aceitos.
 
 ## Estrutura
 

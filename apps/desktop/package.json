@@ -1,5 +1,5 @@
 {
-  "name": "@llm-local/desktop",
+  "name": "@reator-llm-local/desktop",
   "version": "0.1.0",
   "private": true,
   "type": "module",

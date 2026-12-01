@@ -1,6 +1,6 @@
 # Activity history is kept by the Daemon, on disk
 
-What changed in the Runtimes (on/off, model loaded/unloaded, with durations) is derived and stored by the Daemon, not by the page. The `ActivityLog` (`packages/core/src/activity.ts`) diffs consecutive Snapshots, adds timings (start-up, load time, time in memory, busy time from the Metrics) and keeps the newest 200 events in `%LOCALAPPDATA%\llm-local\activity.json`, written atomically (tmp + rename). The web only renders what arrives on the `activity` SSE event.
+What changed in the Runtimes (on/off, model loaded/unloaded, with durations) is derived and stored by the Daemon, not by the page. The `ActivityLog` (`packages/core/src/activity.ts`) diffs consecutive Snapshots, adds timings (start-up, load time, time in memory, busy time from the Metrics) and keeps the newest 200 events in `%LOCALAPPDATA%\reator-llm-local\activity.json`, written atomically (tmp + rename). The web only renders what arrives on the `activity` SSE event.
 
 ## Considered Options
 

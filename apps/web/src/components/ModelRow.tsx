@@ -1,4 +1,4 @@
-import type { Action, Model, RuntimeView } from "@llm-local/shared";
+import type { Action, Model, RuntimeView } from "@reator-llm-local/shared";
 import { formatBytes, kindLabel, memoryLabel, modelControls } from "../logic/present.ts";
 import { Icon } from "./Icon.tsx";
 

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import os from "node:os";
-import type { Metrics, RuntimeUsage } from "@llm-local/shared";
+import type { Metrics, RuntimeUsage } from "@reator-llm-local/shared";
 
 type Num = number | null;
 

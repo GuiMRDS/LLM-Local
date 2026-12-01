@@ -1,6 +1,6 @@
 import { access, readdir, stat } from "node:fs/promises";
 import path from "node:path";
-import type { ModelKind } from "@llm-local/shared";
+import type { ModelKind } from "@reator-llm-local/shared";
 import type { CommandRunner } from "../command-runner.ts";
 import { answers, getJson, waitFor } from "../http.ts";
 import type {

@@ -1,7 +1,7 @@
 // Screen tests: render the real components and drive them like a user would.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ActivityEvent, Metrics, RuntimeView, Snapshot } from "@llm-local/shared";
+import type { ActivityEvent, Metrics, RuntimeView, Snapshot } from "@reator-llm-local/shared";
 import { ActivityMenu } from "../src/components/ActivityMenu.tsx";
 import { DashboardView, type DashboardViewProps } from "../src/components/DashboardView.tsx";
 import { HistoryView } from "../src/components/HistoryView.tsx";

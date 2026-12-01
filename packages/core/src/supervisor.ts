@@ -7,7 +7,7 @@ import type {
   RuntimeState,
   RuntimeView,
   Snapshot,
-} from "@llm-local/shared";
+} from "@reator-llm-local/shared";
 import { actionFailed, conflict, notAllowed, notFound } from "./errors.ts";
 import type { LoadedInstanceInfo, ModelInfo, RuntimeProvider } from "./provider.ts";
 

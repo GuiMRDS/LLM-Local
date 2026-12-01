@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ActivityEvent, RuntimeView } from "@llm-local/shared";
+import type { ActivityEvent, RuntimeView } from "@reator-llm-local/shared";
 import { createActivityLog, createFileActivityStore, diffRuntimes } from "../src/activity.ts";
 
 const runtime = (over: Partial<RuntimeView> = {}): RuntimeView => ({
@@ -75,7 +75,7 @@ describe("activity", () => {
   });
 
   it("survives a restart through the file store, continuing the ids", async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "llm-local-activity-"));
+    dir = await mkdtemp(path.join(os.tmpdir(), "reator-llm-local-activity-"));
     const file = path.join(dir, "sub", "activity.json");
 
     const first = createActivityLog({ store: createFileActivityStore(file) });
@@ -97,8 +97,22 @@ describe("activity", () => {
     await second.flush();
   });
 
+  it("reads a file saved with a BOM (Notepad, PowerShell 5.1)", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "reator-llm-local-activity-"));
+    const file = path.join(dir, "activity.json");
+    await writeFile(
+      file,
+      String.fromCharCode(0xfeff) +
+        JSON.stringify({
+          events: [{ id: 3, at: "x", kind: "running", runtimeId: "ollama", text: "ok" }],
+          lastId: 3,
+        }),
+    );
+    expect((await createFileActivityStore(file).load()).events.map((e) => e.text)).toEqual(["ok"]);
+  });
+
   it("a missing or corrupt file starts empty; bad entries are skipped", async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "llm-local-activity-"));
+    dir = await mkdtemp(path.join(os.tmpdir(), "reator-llm-local-activity-"));
     const file = path.join(dir, "activity.json");
     expect(await createFileActivityStore(file).load()).toEqual({ events: [], lastId: 0 });
     await writeFile(file, "{not json");
@@ -200,7 +214,7 @@ describe("activity", () => {
   });
 
   it("ids keep growing after 'Limpar histórico' and a restart (no reuse)", async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "llm-local-activity-"));
+    dir = await mkdtemp(path.join(os.tmpdir(), "reator-llm-local-activity-"));
     const file = path.join(dir, "activity.json");
     const first = createActivityLog({ store: createFileActivityStore(file) });
     await first.start();
@@ -220,7 +234,7 @@ describe("activity", () => {
   });
 
   it("reads files written before lastId existed", async () => {
-    dir = await mkdtemp(path.join(os.tmpdir(), "llm-local-activity-"));
+    dir = await mkdtemp(path.join(os.tmpdir(), "reator-llm-local-activity-"));
     const file = path.join(dir, "activity.json");
     await writeFile(
       file,

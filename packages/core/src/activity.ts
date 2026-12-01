@@ -7,7 +7,10 @@ import {
   type RuntimeState,
   type RuntimeUsage,
   type RuntimeView,
-} from "@llm-local/shared";
+} from "@reator-llm-local/shared";
+
+/** A file saved by Notepad or PowerShell 5.1 starts with a BOM, which JSON.parse rejects. */
+const stripBom = (text: string) => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 
 export interface ActivityChange {
   kind: ActivityKind;
@@ -106,12 +109,12 @@ export interface ActivityStore {
   save(state: ActivityState): Promise<void>;
 }
 
-/** JSON file, e.g. %LOCALAPPDATA%\llm-local\activity.json. Written atomically (tmp + rename). */
+/** JSON file, e.g. %LOCALAPPDATA%\reator-llm-local\activity.json. Written atomically (tmp + rename). */
 export function createFileActivityStore(file: string): ActivityStore {
   return {
     async load() {
       try {
-        const data = JSON.parse(await readFile(file, "utf8")) as {
+        const data = JSON.parse(stripBom(await readFile(file, "utf8"))) as {
           events?: unknown;
           lastId?: unknown;
         } | null;

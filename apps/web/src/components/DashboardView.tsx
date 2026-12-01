@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Action, ActivityEvent, Metrics, Notice, Snapshot } from "@llm-local/shared";
+import type { Action, ActivityEvent, Metrics, Notice, Snapshot } from "@reator-llm-local/shared";
 import { formatBytes } from "../logic/present.ts";
 import { ActivityMenu } from "./ActivityMenu.tsx";
 import { GaugeDefs } from "./Gauge.tsx";
@@ -79,7 +79,7 @@ export function DashboardView({
       <header className="top">
         <div className="brand">
           <span className="brand-mark" />
-          LLM Local
+          Reator <small>LLM Local</small>
         </div>
         <div
           className="chips tabs"
