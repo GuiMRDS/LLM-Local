@@ -1,6 +1,15 @@
-import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
-import { app, BrowserWindow, dialog, Menu, session, shell, Tray } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  Menu,
+  session,
+  shell,
+  Tray,
+  utilityProcess,
+  type UtilityProcess,
+} from "electron";
 
 // Thin shell (ADR-0001): make sure the Daemon runs, then show the UI it serves (ADR-0002).
 const PORT = Number(process.env.REATOR_LLM_LOCAL_PORT ?? process.env.LLM_LOCAL_PORT ?? 4317);
@@ -10,7 +19,7 @@ const DAEMON_ENTRY =
   process.env.LLM_LOCAL_DAEMON ??
   path.resolve(__dirname, "..", "..", "daemon", "dist", "daemon.mjs");
 
-let ownDaemon: ChildProcess | null = null;
+let ownDaemon: UtilityProcess | null = null;
 let daemonLog = "";
 
 async function isOurDaemon(): Promise<boolean> {
@@ -23,14 +32,17 @@ async function isOurDaemon(): Promise<boolean> {
   }
 }
 
-/** Adopts a running Daemon, or spawns one with Electron's own Node runtime. */
+/**
+ * Adopts a running Daemon, or starts one in an Electron utility process (ADR-0009): Node
+ * without ELECTRON_RUN_AS_NODE, so the RunAsNode fuse can stay off. Call after app ready.
+ */
 async function ensureDaemon(): Promise<void> {
   if (await isOurDaemon()) return;
 
-  const child = spawn(process.execPath, [DAEMON_ENTRY], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-    windowsHide: true,
+  const child = utilityProcess.fork(DAEMON_ENTRY, [], {
+    env: { ...process.env },
     stdio: ["ignore", "pipe", "pipe"],
+    serviceName: "Reator Daemon",
   });
   ownDaemon = child;
   const collect = (d: Buffer) => (daemonLog = (daemonLog + d.toString()).slice(-4000));

@@ -16,5 +16,6 @@
 | [0006](adr/0006-runtimes-start-outside-the-daemon-tree.md)    | Runtimes são iniciados por um lançador com console oculto (sem janelas de terminal), fora da árvore do daemon.                        | Em vigor                                        |
 | [0007](adr/0007-desktop-packaging-and-tray.md)                | Desktop na bandeja (feito) e o plano do instalador: electron-builder, NSIS + portátil, por usuário, updates.                          | Bandeja feita; instalador adiado                |
 | [0008](adr/0008-any-machine-server-optional.md)               | IA local em qualquer máquina (Windows, Linux, macOS); servidor é opção, rede opcional e desligada por padrão.                         | Decidido; adiado para o final, com o instalador |
+| [0009](adr/0009-daemon-in-a-utility-process.md)               | O desktop inicia o daemon num _utility process_ do Electron, sem `ELECTRON_RUN_AS_NODE`; o instalador desliga o Fuse `RunAsNode`.     | Em vigor; Fuses no instalador                   |
 
 Novas decisões difíceis de reverter ganham um ADR novo, numerado em sequência; um ADR substituído continua no histórico e aponta para o que o substitui.
