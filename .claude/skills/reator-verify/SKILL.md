@@ -32,6 +32,11 @@ Open `http://127.0.0.1:4317/` (chrome-devtools MCP: `new_page`, `resize_page`, `
 - `list_console_messages` with types error/warn is empty (a 400 from adding an invalid server address is expected);
 - a screenshot of the tabs you changed looks right against the design system (`design/reator/design-system.html`).
 
+Then at **390×844 (phone)**, with `emulate` and viewport `390x844x1,mobile,touch`, click each tab again and check:
+
+- `document.documentElement.scrollWidth === 390` on every tab. Compare with 390, not `innerWidth`: a mobile viewport widens to fit content that overflows, so `innerWidth` grows with the bug. The screen tests can't catch this, because jsdom doesn't lay out the page.
+- The tabs and the model filters (`.chips`) show every button, and "Modelos" sits above its filters.
+
 If the window refuses to resize ("Restore window to normal state"), the browser is maximized, maybe by the user: measure at the size it has and say so.
 
 ## 4. Runtimes (only when the change touches them)

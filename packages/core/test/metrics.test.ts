@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { Metrics } from "@reator-llm-local/shared";
 import {
   assignRuntimes,
+  countLogicalCores,
   createMetricsMonitor,
   emptySample,
   parseWindowsLine,
+  readNodeCpu,
   runtimeOfProcess,
   type MetricsSource,
   type RawSample,
@@ -93,6 +95,34 @@ describe("metrics", () => {
       processes: [],
     });
     expect(parseWindowsLine("WARNING: something")).toBeNull();
+  });
+
+  it("treats a zero or bogus Windows clock as not reported, never 0 GHz", () => {
+    expect(parseWindowsLine('{"baseMhz":0,"perf":91}')).toMatchObject({
+      baseGhz: null,
+      speedGhz: null,
+    });
+    expect(parseWindowsLine('{"baseMhz":3600,"perf":0}')).toMatchObject({
+      baseGhz: 3.6,
+      speedGhz: null,
+    });
+  });
+
+  it("reads the CPU clock outside Windows, with 0, NaN or a negative speed as not reported", () => {
+    const cpu = (speed: number) => [{ model: " Apple M2 ", speed }];
+    expect(readNodeCpu(cpu(3500))).toEqual({ cpuName: "Apple M2", speedGhz: 3.5 });
+    expect(readNodeCpu(cpu(0)).speedGhz).toBeNull();
+    expect(readNodeCpu(cpu(Number.NaN)).speedGhz).toBeNull();
+    expect(readNodeCpu(cpu(-1)).speedGhz).toBeNull();
+    expect(readNodeCpu(cpu(Number.POSITIVE_INFINITY)).speedGhz).toBeNull();
+    expect(readNodeCpu([{ model: "  ", speed: 0 }])).toEqual({ cpuName: null, speedGhz: null });
+    expect(readNodeCpu([])).toEqual({ cpuName: null, speedGhz: null });
+  });
+
+  it("counts logical cores even when os.cpus() comes back empty", () => {
+    expect(countLogicalCores(12, () => 4)).toBe(12);
+    expect(countLogicalCores(0, () => 4)).toBe(4);
+    expect(countLogicalCores(0, () => 0)).toBe(1);
   });
 
   it("groups processes per runtime, normalizing CPU by core count; RAM comes from the system", () => {

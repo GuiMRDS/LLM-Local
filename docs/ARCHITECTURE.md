@@ -187,7 +187,7 @@ Numbers are written in Brazilian Portuguese everywhere through one formatter (`f
 
 ### Desktop (`apps/desktop`)
 
-`main.ts`: `GET /api/health`; if it's our Daemon, adopt it; otherwise spawn the bundled Daemon (`ELECTRON_RUN_AS_NODE`) and wait for health; open a `BrowserWindow` on `http://127.0.0.1:4317/?shell=desktop`. On quit, kill the Daemon only if it spawned it (Runtimes are spawned detached and keep running).
+`main.ts`: `GET /api/health`; if it's our Daemon, adopt it; otherwise start the bundled Daemon in an Electron utility process (`utilityProcess.fork`, ADR-0009) and wait for health; open a `BrowserWindow` on `http://127.0.0.1:4317/?shell=desktop`. On quit, kill the Daemon only if it started it (Runtimes start outside its tree and keep running). The installer turns the `RunAsNode` fuse and other Node entry points off (ADR-0009).
 
 The window uses the Reator look: `assets/icon.ico|png|svg`, graphite background (no white flash), hidden title bar with tinted native buttons (`titleBarOverlay`); with `?shell=desktop` the UI makes its top bar the drag region. Sandbox, context isolation, no permissions, external links go to the OS browser.
 

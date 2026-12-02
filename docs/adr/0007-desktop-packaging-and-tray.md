@@ -15,7 +15,7 @@ Status: the tray is implemented; packaging is **decided, implementation deferred
 - **Code signing:** none for now. SmartScreen warns on first install ("Mais informações → Executar assim mesmo"), documented in the README. Signing can be added later without other changes.
 - **Uninstall:** keeps `%LOCALAPPDATA%\reator-llm-local` (history, model cache) by default; an unchecked "apagar também meu histórico" option removes it. Models and Runtimes are never touched.
 - **Builds:** `npm run dist` locally (output in `release/`) and CI on every `v*` tag: build the installer and the portable exe and publish a GitHub Release with them (public repository: anyone can download).
-- **Inside the package:** `daemon.mjs` (one bundled file) and the web UI in `resources/`, outside the asar; the Daemon runs on Electron itself with `ELECTRON_RUN_AS_NODE=1`, so no Node install is needed. `main.ts` resolves those paths from `process.resourcesPath` when packaged.
+- **Inside the package:** `daemon.mjs` (one bundled file) and the web UI in `resources/`, outside the asar; the Daemon runs on Electron itself in a utility process, so no Node install is needed (ADR-0009, which replaced `ELECTRON_RUN_AS_NODE=1` so the `RunAsNode` fuse can be off; the installer sets the fuses listed there). `main.ts` resolves those paths from `process.resourcesPath` when packaged.
 - **Updates:** installed version uses electron-updater against GitHub Releases: check at start and every 6 h, download in the background, show "Atualização pronta · reiniciar para aplicar" in the tray/top bar, never restart on its own (a restart could cut a model load). The portable version only shows "nova versão disponível" with a link.
 
 ## Consequences

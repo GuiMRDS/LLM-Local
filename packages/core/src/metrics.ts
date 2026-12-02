@@ -118,6 +118,11 @@ const num = (v: unknown): Num =>
     : typeof v === "string" && v !== "" && Number.isFinite(Number(v))
       ? Number(v)
       : null;
+/** Clocks and counts are positive; 0, negative or non-finite means the OS didn't report it (ADR-0005). */
+const positive = (v: unknown): Num => {
+  const x = num(v);
+  return x !== null && x > 0 ? x : null;
+};
 const pct = (v: unknown): Num => {
   const x = num(v);
   return x === null ? null : Math.max(0, Math.min(100, x));
@@ -134,8 +139,8 @@ export function parseWindowsLine(line: string): RawSample | null {
   if (!j || typeof j !== "object") return null;
   // ConvertTo-Json writes a one-element array as a bare object.
   const procs = Array.isArray(j.procs) ? j.procs : j.procs ? [j.procs] : [];
-  const baseMhz = num(j.baseMhz);
-  const perf = num(j.perf);
+  const baseMhz = positive(j.baseMhz);
+  const perf = positive(j.perf);
   const diskIdle = num(j.diskIdle);
   return {
     cpuPercent: pct(j.cpu),
@@ -265,6 +270,23 @@ export function createWindowsMetricsSource(): MetricsSource {
   };
 }
 
+/**
+ * CPU name and current clock from os.cpus(). Some systems report speed 0, or no CPUs at
+ * all: that is "not reported" (null, shown as "—"), never 0 GHz.
+ */
+export function readNodeCpu(
+  cpus: Pick<os.CpuInfo, "model" | "speed">[],
+): Pick<RawSample, "cpuName" | "speedGhz"> {
+  const cpu = cpus[0];
+  const mhz = positive(cpu?.speed);
+  return { cpuName: cpu?.model.trim() || null, speedGhz: mhz === null ? null : mhz / 1000 };
+}
+
+/** Logical processors: os.cpus() can come back empty, so fall back to the parallelism Node sees (≥ 1). */
+export function countLogicalCores(listed: number, parallelism: () => number): number {
+  return listed > 0 ? listed : Math.max(1, parallelism());
+}
+
 /** Anywhere else: CPU from os.cpus() deltas, uptime and model name; no GPU/disk/processes. */
 export function createNodeMetricsSource(intervalMs = 1500): MetricsSource {
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -286,13 +308,11 @@ export function createNodeMetricsSource(intervalMs = 1500): MetricsSource {
         const total = now.total - last.total;
         const idle = now.idle - last.idle;
         last = now;
-        const cpu = os.cpus()[0];
         onSample({
           ...emptySample(),
           cpuPercent: total > 0 ? Math.round((1 - idle / total) * 100) : null,
-          cpuName: cpu?.model.trim() ?? null,
-          speedGhz: cpu ? cpu.speed / 1000 : null,
-          uptimeSeconds: os.uptime(),
+          ...readNodeCpu(os.cpus()),
+          uptimeSeconds: positive(os.uptime()),
         });
       }, intervalMs);
     },
@@ -322,7 +342,7 @@ const addNullable = (a: Num, b: Num): Num => (b === null ? a : (a ?? 0) + b);
 
 /** Turns raw OS samples into API Metrics: RAM from Node, processes grouped per Runtime. */
 export function createMetricsMonitor(opts: MetricsMonitorOptions): MetricsMonitor {
-  const cores = opts.cores ?? os.cpus().length;
+  const cores = opts.cores ?? countLogicalCores(os.cpus().length, os.availableParallelism);
   const mem =
     opts.systemMemory ??
     (() => ({ totalBytes: os.totalmem(), usedBytes: os.totalmem() - os.freemem() }));
