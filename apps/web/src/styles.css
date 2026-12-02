@@ -1904,6 +1904,116 @@ body {
   }
 }
 
+/* Full width: the whole screen is used (top bar included), with margins and gaps that
+   grow with it, so nothing feels squeezed in the middle. */
+.wrap {
+  max-width: none;
+  padding: 0 clamp(20px, 3.4vw, 72px);
+}
+.top {
+  gap: clamp(16px, 1.6vw, 32px);
+  padding: clamp(14px, 2vh, 22px) 0;
+}
+.view {
+  gap: clamp(16px, 3vh, 36px);
+  padding: clamp(18px, 3.4vh, 44px) 0;
+}
+.perf,
+.perf2,
+.hist,
+.srv {
+  max-height: none;
+}
+
+/* Controle */
+.view-control .cores {
+  gap: clamp(16px, 1.8vw, 32px);
+}
+.models .section-head {
+  margin-bottom: clamp(10px, 1.8vh, 20px);
+}
+.models .row,
+.models .thead {
+  padding: 0 clamp(20px, 1.6vw, 32px);
+  gap: clamp(12px, 1.2vw, 24px);
+}
+
+/* Desempenho: more air between the two columns and inside each one */
+.perf2 {
+  gap: clamp(28px, 4vw, 88px);
+}
+.perf-col + .perf-col {
+  padding-left: clamp(28px, 4vw, 88px);
+}
+.perf-col {
+  gap: clamp(14px, 2.4vh, 28px);
+}
+.perf-col .perf-rail {
+  gap: clamp(6px, 0.6vw, 12px);
+  padding-bottom: clamp(10px, 1.4vh, 16px);
+}
+.perf-col .rail-item {
+  padding: 8px 14px 8px 8px;
+  gap: 10px;
+}
+.perf-col .rail-item.on::after {
+  bottom: calc(-1 * clamp(10px, 1.4vh, 16px) - 1px);
+}
+.perf-col .stage {
+  gap: clamp(16px, 2.8vh, 32px);
+}
+.perf-col .stage-specs {
+  margin-top: 14px;
+  gap: 8px 28px;
+}
+.perf-col .stage-graphs {
+  gap: clamp(14px, 2.4vh, 28px);
+}
+.perf-col .stage-stats {
+  gap: clamp(14px, 2vh, 22px) clamp(16px, 1.6vw, 32px);
+  padding-top: clamp(14px, 2.4vh, 28px);
+}
+.perf-col .stage-stats > div {
+  gap: 8px;
+}
+
+/* Histórico and Servidores */
+.hist-cols {
+  gap: clamp(16px, 1.8vw, 32px);
+}
+.srv-row {
+  gap: clamp(20px, 2vw, 40px);
+  padding: clamp(16px, 2.2vh, 24px) clamp(20px, 1.6vw, 32px);
+}
+.hist-day li,
+.hist-bar,
+.hist-model {
+  padding-left: clamp(20px, 1.6vw, 32px);
+  padding-right: clamp(20px, 1.6vw, 32px);
+}
+
+/* Narrow column (e.g. 1366 px screens): the strip shows ring + name only; the value is
+   right below, big, in the detail. */
+.perf-col {
+  container-type: inline-size;
+}
+@container (max-width: 720px) {
+  .perf-col .rail-text span {
+    display: none;
+  }
+  .perf-col .rail-item {
+    grid-template-columns: 30px auto;
+    padding: 6px 10px 6px 6px;
+  }
+  .perf-col .ring {
+    width: 30px;
+    height: 30px;
+  }
+}
+.stage-readout span {
+  white-space: nowrap;
+}
+
 /* Accessibility: visible keyboard focus in the DS colors; chart tables. */
 :focus-visible {
   outline: 2px solid var(--yellow);
