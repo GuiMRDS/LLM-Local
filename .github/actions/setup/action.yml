@@ -1,0 +1,18 @@
+# Shared start of every CI workflow: Node + cached npm install. The repository must already
+# be checked out (a local action lives in the repo, so checkout can't happen in here).
+name: Setup
+description: Node 24 with the npm cache, then npm ci.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        # The one place CI pins Node. Keep it in step with "engines" in package.json.
+        node-version: 24
+        cache: npm
+    - run: npm ci
+      shell: bash
+      env:
+        # No check opens a window; skip Electron's ~100 MB binary.
+        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"

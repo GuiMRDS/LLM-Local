@@ -14,12 +14,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A PR shares one group, so a newer push cancels the older run. On main each commit gets
+  # its own group, so every merge keeps its result (none is cancelled or dropped from the queue).
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
-
-env:
-  # No check opens a window; skip Electron's ~100 MB binary.
-  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
 
 jobs:
   eslint:
@@ -28,10 +26,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/setup
       # Warnings fail too: a PR passes only when every rule passes.
       - run: npm run lint -- --max-warnings=0

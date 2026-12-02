@@ -1,0 +1,15 @@
+# Keeps the GitHub Actions used by CI current. npm is left out on purpose: dependencies are
+# updated by hand (Electron pinned to 45.5, TypeScript to ~6.0; see AGENTS.md "Gotchas").
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    # "/" covers .github/workflows; the local setup action is listed too.
+    directories: ["/", "/.github/actions/setup"]
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      github-actions:
+        patterns: ["*"]
