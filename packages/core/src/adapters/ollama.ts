@@ -1,9 +1,18 @@
 import { ActionCancelledError } from "../errors.ts";
 import { access, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import type { ModelKind } from "@reator-llm-local/shared";
+import type { ModelKind, ModelTestEvent, ModelTestResult } from "@reator-llm-local/shared";
 import type { CommandRunner } from "../command-runner.ts";
 import { answers, getJson, postJson, waitFor } from "../http.ts";
+import {
+  failedResult,
+  ollamaChatTest,
+  ollamaEmbedTest,
+  ollamaKeepAlive,
+  type ChatTestOptions,
+  type EmbedTestOptions,
+  type TestClock,
+} from "../model-test.ts";
 import type {
   Detection,
   LoadedInstanceInfo,
@@ -22,6 +31,8 @@ export interface OllamaProviderOptions {
   runner: CommandRunner;
   timeouts?: Partial<{ probeMs: number; startMs: number; stopMs: number; loadMs: number }>;
   pollIntervalMs?: number;
+  /** Teste de modelo: time limit and clock (tests shorten them). */
+  testClock?: TestClock;
 }
 
 /** Image names killed when Ollama was started outside the Daemon (ADR-0003). */
@@ -274,6 +285,30 @@ export class OllamaProvider implements RuntimeProvider {
 
   async unload(modelId: string): Promise<void> {
     await this.setKeepAlive(modelId, 0);
+  }
+
+  /** The keep_alive that leaves the model as it is, or a reason not to test it. */
+  private async keepAliveFor(modelId: string): Promise<number | string> {
+    try {
+      return (await ollamaKeepAlive(this.base, modelId)) ?? "O modelo não está na memória.";
+    } catch {
+      return "O Ollama não respondeu.";
+    }
+  }
+
+  async *testModel(modelId: string, opts: ChatTestOptions): AsyncIterable<ModelTestEvent> {
+    const keepAlive = await this.keepAliveFor(modelId);
+    if (typeof keepAlive === "string") {
+      yield { type: "result", result: failedResult("chat", keepAlive) };
+      return;
+    }
+    yield* ollamaChatTest(this.base, modelId, { ...opts, keepAlive }, this.opts.testClock);
+  }
+
+  async testEmbedding(modelId: string, opts: EmbedTestOptions): Promise<ModelTestResult> {
+    const keepAlive = await this.keepAliveFor(modelId);
+    if (typeof keepAlive === "string") return failedResult("embedding", keepAlive);
+    return ollamaEmbedTest(this.base, modelId, { ...opts, keepAlive }, this.opts.testClock);
   }
 
   /** keep_alive -1 = stay loaded until unloaded (ADR-0003); 0 = unload now. */

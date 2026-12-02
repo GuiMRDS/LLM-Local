@@ -54,6 +54,11 @@ const blank = (testKind: ModelTestKind): ModelTestResult => ({
   mayLoad: false,
 });
 
+/** A test that ended before asking anything (model not in memory, Runtime down…). */
+export function failedResult(testKind: ModelTestKind, reason: string): ModelTestResult {
+  return { ...blank(testKind), reason };
+}
+
 /** The plain reason for an HTTP error, from the server's own message. */
 export function friendlyReason(status: number | null, message: string): string {
   const m = message.toLowerCase();

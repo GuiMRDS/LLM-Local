@@ -1,9 +1,16 @@
 import { ActionCancelledError } from "../errors.ts";
 import { access, readdir, stat } from "node:fs/promises";
 import path from "node:path";
-import type { ModelKind } from "@reator-llm-local/shared";
+import type { ModelKind, ModelTestEvent, ModelTestResult } from "@reator-llm-local/shared";
 import type { CommandRunner } from "../command-runner.ts";
 import { answers, getJson, waitFor } from "../http.ts";
+import {
+  openAiChatTest,
+  openAiEmbedTest,
+  type ChatTestOptions,
+  type EmbedTestOptions,
+  type TestClock,
+} from "../model-test.ts";
 import type {
   Detection,
   LoadedInstanceInfo,
@@ -22,6 +29,8 @@ export interface LmStudioProviderOptions {
   runner: CommandRunner;
   timeouts?: Partial<{ probeMs: number; startMs: number; stopMs: number; loadMs: number }>;
   pollIntervalMs?: number;
+  /** Teste de modelo: time limit and clock (tests shorten them). */
+  testClock?: TestClock;
 }
 
 /** REST v1 (LM Studio ≥ 0.4). Parsed defensively: fields may be missing. */
@@ -250,5 +259,17 @@ export class LmStudioProvider implements RuntimeProvider {
 
   async unload(modelId: string): Promise<void> {
     await this.lms(["unload", modelId], this.t.loadMs);
+  }
+
+  /**
+   * Teste de modelo over LM Studio's OpenAI-compatible API. The Supervisor only calls it for a
+   * model in LM Studio's loaded list, so LM Studio answers from memory (no JIT load).
+   */
+  testModel(modelId: string, opts: ChatTestOptions): AsyncIterable<ModelTestEvent> {
+    return openAiChatTest(this.base, modelId, opts, this.opts.testClock);
+  }
+
+  testEmbedding(modelId: string, opts: EmbedTestOptions): Promise<ModelTestResult> {
+    return openAiEmbedTest(this.base, modelId, opts, this.opts.testClock);
   }
 }
