@@ -74,7 +74,7 @@ export function modelUsage(
   const rows = new Map<string, ModelUsageRow>();
   // Oldest first, so the latest "loaded" wins as the open session.
   for (const e of [...events].reverse()) {
-    if (!e.modelId || (e.kind !== "loaded" && e.kind !== "unloaded")) continue;
+    if (!e.modelId || !e.runtimeId || (e.kind !== "loaded" && e.kind !== "unloaded")) continue;
     const k = `${e.runtimeId}/${e.modelId}`;
     const row =
       rows.get(k) ??
@@ -161,4 +161,5 @@ export const activityColor: Record<ActivityEvent["kind"], string> = {
   loading: "var(--warn)",
   stopped: "var(--muted)",
   unloaded: "var(--muted)",
+  tested: "var(--yellow)",
 };

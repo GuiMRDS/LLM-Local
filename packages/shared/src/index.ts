@@ -38,8 +38,12 @@ export type Model = z.infer<typeof Model>;
 export const ActionKind = z.enum(["start", "stop", "load", "unload"]);
 export type ActionKind = z.infer<typeof ActionKind>;
 
+/** What holds a Runtime's lock: an Ação, or a Teste de modelo (ADR-0010). */
+export const PendingKind = z.enum(["start", "stop", "load", "unload", "test"]);
+export type PendingKind = z.infer<typeof PendingKind>;
+
 export const PendingAction = z.object({
-  kind: ActionKind,
+  kind: PendingKind,
   modelId: z.string().optional(),
 });
 export type PendingAction = z.infer<typeof PendingAction>;
@@ -126,6 +130,7 @@ export const ActivityKind = z.enum([
   "loading",
   "loaded",
   "unloaded",
+  "tested",
 ]);
 export type ActivityKind = z.infer<typeof ActivityKind>;
 
@@ -134,7 +139,10 @@ export const ActivityEvent = z.object({
   id: z.number(),
   at: z.string(),
   kind: ActivityKind,
-  runtimeId: z.string(),
+  /** Null for a test sent to a server that isn't a Runtime (see `server`). */
+  runtimeId: z.string().nullable(),
+  /** "tested" on a server that isn't a Runtime: which one. */
+  server: z.object({ url: z.string(), name: z.string() }).optional(),
   text: z.string(),
   /** Model events: which model, and what it is. */
   modelId: z.string().optional(),
@@ -155,6 +163,8 @@ export const ActivityEvent = z.object({
   durationMs: z.number().nullable().optional(),
   /** "unloaded" only: part of the time in memory with the Runtime actually busy. */
   activeMs: z.number().nullable().optional(),
+  /** "tested" only: the outcome and numbers, never the question or the answer (ADR-0010). */
+  test: z.lazy(() => ModelTestSummary).optional(),
 });
 export type ActivityEvent = z.infer<typeof ActivityEvent>;
 
@@ -226,3 +236,74 @@ export const LocalServer = z.object({
   checkedAt: z.string(),
 });
 export type LocalServer = z.infer<typeof LocalServer>;
+
+/* ---- Teste de modelo (ADR-0010) ---- */
+
+export const MODEL_TEST_DEFAULT_PROMPT = "Responda apenas: OK";
+export const MODEL_TEST_PROMPT_MAX = 500;
+/** Fixed limits of every test: tokens of answer, and total time. */
+export const MODEL_TEST_MAX_TOKENS = 64;
+export const MODEL_TEST_TIMEOUT_MS = 60_000;
+/** The sentence an embedding model turns into a vector. */
+export const MODEL_TEST_EMBED_TEXT = "O Reator confere se este modelo gera embeddings.";
+
+const Prompt = z
+  .string()
+  .trim()
+  .min(1, "Escreva a pergunta de teste.")
+  .max(
+    MODEL_TEST_PROMPT_MAX,
+    `A pergunta de teste tem no máximo ${MODEL_TEST_PROMPT_MAX} caracteres.`,
+  );
+
+/** Body of POST /api/models/:runtimeId/:modelId/test. */
+export const ModelTestRequest = z.object({
+  prompt: Prompt.default(MODEL_TEST_DEFAULT_PROMPT),
+});
+export type ModelTestRequest = z.infer<typeof ModelTestRequest>;
+
+/** Body of POST /api/servers/test. */
+export const ServerTestRequest = z.object({
+  url: z.string().min(1),
+  modelId: z.string().min(1),
+  prompt: Prompt.default(MODEL_TEST_DEFAULT_PROMPT),
+});
+export type ServerTestRequest = z.infer<typeof ServerTestRequest>;
+
+export const ModelTestKind = z.enum(["chat", "embedding"]);
+export type ModelTestKind = z.infer<typeof ModelTestKind>;
+
+/** What the Histórico keeps of a finished test: numbers, never text. */
+export const ModelTestSummary = z.object({
+  testKind: ModelTestKind,
+  outcome: z.enum(["ok", "failed"]),
+  /** Plain-language reason when it failed. */
+  reason: z.string().nullable(),
+  firstTokenMs: z.number().nullable(),
+  tokensPerSecond: z.number().nullable(),
+  tokens: z.number().nullable(),
+  totalMs: z.number(),
+  /** Tokens counted from the stream because the server didn't report them ("≈"). */
+  estimated: z.boolean(),
+  /** Embedding tests: length of the vector. */
+  dimensions: z.number().nullable(),
+});
+export type ModelTestSummary = z.infer<typeof ModelTestSummary>;
+
+export const ModelTestResult = ModelTestSummary.extend({
+  outcome: z.enum(["ok", "failed", "cancelled"]),
+  /** The model only produced reasoning within the token limit. */
+  reasoningOnly: z.boolean(),
+  /** The server can't tell what is in memory, so it may have loaded the model to answer. */
+  mayLoad: z.boolean(),
+});
+export type ModelTestResult = z.infer<typeof ModelTestResult>;
+
+/** One NDJSON line of a test's response: tokens as they arrive, then one result. */
+export const ModelTestEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("token"), text: z.string() }),
+  /** A reasoning chunk: counted, never shown as the answer (ADR-0010). */
+  z.object({ type: z.literal("reasoning") }),
+  z.object({ type: z.literal("result"), result: ModelTestResult }),
+]);
+export type ModelTestEvent = z.infer<typeof ModelTestEvent>;

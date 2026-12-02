@@ -191,7 +191,10 @@ export function HistoryView({ events, snapshot, onClear }: HistoryViewProps) {
                             <div className="hist-text">
                               {e.text}
                               {e.modelId && (
-                                <span className="hist-rt"> · {nameOf(e.runtimeId)}</span>
+                                <span className="hist-rt">
+                                  {" "}
+                                  · {e.server?.name ?? nameOf(e.runtimeId ?? "")}
+                                </span>
                               )}
                             </div>
                             {details.length > 0 && (

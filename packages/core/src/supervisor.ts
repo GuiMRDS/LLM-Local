@@ -279,12 +279,13 @@ export function createSupervisor(opts: SupervisorOptions): RuntimeSupervisor {
     return e;
   };
 
-  const actionLabel: Record<Action["kind"], string> = {
+  const actionLabel: Record<Action["kind"] | "test", string> = {
     start: "ligar",
     stop: "desligar",
     load: "carregar",
     unload: "descarregar",
     cancel: "cancelar",
+    test: "testar",
   };
 
   /** "Cancelar": only what is being started or loaded can be cancelled. */
