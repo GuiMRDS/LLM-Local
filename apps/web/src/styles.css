@@ -1884,10 +1884,6 @@ body {
 .srv-list {
   flex: 0 1 auto;
 }
-/* Few servers: the whole block sits centered on the screen, like the other tabs. */
-.srv {
-  flex: 0 1 auto;
-}
 @media (max-width: 1100px) {
   .srv-row {
     grid-template-columns: 1fr;
