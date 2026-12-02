@@ -6,6 +6,7 @@ Painel local (web + desktop) para ver e controlar os runtimes de IA instalados n
 
 - Documentação: [docs/](docs/README.md) — arquitetura e decisões (ADRs)
 - Vocabulário: [GLOSSARY.md](GLOSSARY.md)
+- Para agentes de código (Claude, Codex, Cursor…): [AGENTS.md](AGENTS.md) — regras, convenções e armadilhas
 - Design system (Reator): [design/reator/design-system.html](design/reator/design-system.html) — abra no navegador
 
 ## O que ele faz
