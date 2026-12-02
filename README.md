@@ -55,6 +55,7 @@ Apagar `activity.json` ou usar **Limpar histórico** zera o histórico. Nenhum a
 
 - **"A porta 4317 está ocupada"** — outro programa usa a porta: feche-o ou defina `REATOR_LLM_LOCAL_PORT`.
 - **Ollama não liga pelo painel** — o motivo aparece no aviso e em `%TEMP%\reator-llm-local\ollama.stderr.log`. A primeira partida pode levar ~40 s (detecção da GPU).
+- **`npm run desktop` diz que o Electron não está instalado** — o Controle Inteligente de Aplicativos do Windows pode bloquear o descompactador nativo que o instalador do Electron usa ("Uma política de Controle de Aplicativo bloqueou este arquivo"). Descompacte o zip oficial que ficou no cache: `Expand-Archive "$env:LOCALAPPDATA\electron\Cache\*\electron-v<versão>-win32-x64.zip" node_modules\electron\dist` e crie `node_modules\electron\path.txt` com o texto `electron.exe`.
 - **LM Studio não liga** — na máquina de referência, `lms server start` falha por um `llmster-pid.lock` antigo do próprio LM Studio (o app não mexe nele). Enquanto isso, ligue o servidor pelo próprio LM Studio: o painel detecta o servidor ligado e mostra os modelos.
 
 ## Desenvolvimento
