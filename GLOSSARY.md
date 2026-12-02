@@ -35,8 +35,12 @@ _Avoid_: modelo ativo, modelo rodando
 ## Controle
 
 **Ação** (_Action_):
-Uma das operações fixas que o usuário pode pedir: ligar ou desligar um Runtime, carregar ou descarregar um Modelo, ou cancelar. Nenhuma outra operação é executada nos Runtimes.
+Uma das operações fixas que o usuário pode pedir: ligar ou desligar um Runtime, carregar ou descarregar um Modelo, ou cancelar. Nenhuma outra operação muda o estado dos Runtimes (o Teste de modelo só faz uma pergunta).
 _Avoid_: comando
+
+**Teste de modelo** (_ModelTest_):
+Uma pergunta curta enviada a um Modelo que já está na memória, para confirmar que ele responde e medir o desempenho: tempo até o primeiro token, tokens por segundo, tokens gerados e tempo total. Num Modelo de embedding, gera o vetor de uma frase fixa e mostra as dimensões. Não é um chat nem uma Ação: não guarda conversa e nunca carrega o Modelo, mas ocupa o Runtime como uma Ação enquanto roda e pode ser cancelado. O Histórico guarda o resultado e os números, nunca o texto. Também dá para testar os modelos de um Servidor local.
+_Avoid_: chat, conversa, benchmark
 
 **Cancelar** (_cancel_):
 Interromper um Runtime que está ligando ou um Modelo que está carregando, desfazendo o que já começou: o processo iniciado é encerrado, o Modelo sai da memória. Nunca toca nos arquivos do Modelo. Só existe enquanto algo está ligando ou carregando.
@@ -61,7 +65,7 @@ _Avoid_: agente de IA, bot
 Uma leitura da máquina num instante, no nível do Gerenciador de Tarefas (CPU, memória, disco, rede, GPU), mais o uso de cada Agente local. O Daemon envia uma a cada ~2,5 s; a aba Desempenho mostra os últimos 60 s.
 
 **Evento de atividade** (_ActivityEvent_):
-Uma mudança registrada no Histórico: Runtime ligando, ligado, desligando, desligado ou em erro; Modelo carregando, carregado ou saindo da memória. Traz o Modelo (parâmetros, quantização, tipo) e, quando algo termina, quanto tempo durou.
+Uma mudança registrada no Histórico: Runtime ligando, ligado, desligando, desligado ou em erro; Modelo carregando, carregado, saindo da memória ou testado. Traz o Modelo (parâmetros, quantização, tipo) e, quando algo termina, quanto tempo durou.
 
 **Histórico** (_ActivityLog_):
 Os últimos 200 Eventos de atividade, guardados pelo Daemon em disco. Sobrevive a recarregar a página e a reiniciar o Daemon; o usuário pode limpar.
