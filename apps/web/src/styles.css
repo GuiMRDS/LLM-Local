@@ -1904,11 +1904,12 @@ body {
   }
 }
 
-/* Full width: the whole screen is used (top bar included), with margins and gaps that
-   grow with it, so nothing feels squeezed in the middle. */
+/* Balanced width: up to 1600 px, centered (top bar included). Screens up to ~1700 px are
+   used edge to edge; wider ones get a moderate margin instead of empty bands or stretching. */
 .wrap {
-  max-width: none;
-  padding: 0 clamp(20px, 3.4vw, 72px);
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 0 clamp(20px, 3vw, 56px);
 }
 .top {
   gap: clamp(16px, 1.6vw, 32px);
