@@ -1,6 +1,10 @@
 # Reator LLM Local
 
-[![CI](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/ci.yml/badge.svg)](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/ci.yml)
+[![ESLint](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/eslint.yml/badge.svg)](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/eslint.yml)
+[![Prettier](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/prettier.yml/badge.svg)](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/prettier.yml)
+[![Typecheck](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/typecheck.yml/badge.svg)](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/typecheck.yml)
+[![Testes](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/test.yml/badge.svg)](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/test.yml)
+[![Build](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/build.yml/badge.svg)](https://github.com/GuiMRDS/reator-llm-local/actions/workflows/build.yml)
 
 Painel local (web + desktop) para ver e controlar os runtimes de IA instalados na máquina (Ollama e LM Studio; llama.cpp é reconhecido nas métricas). Tudo roda na sua máquina: nenhum dado sai dela.
 

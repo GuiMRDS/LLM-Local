@@ -1,0 +1,31 @@
+# ESLint on every PR into main and every push to main.
+# Doesn't depend on the OS (.gitattributes forces LF everywhere),
+# so it runs on Linux, which starts and installs faster than Windows.
+name: ESLint
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A PR shares one group, so a newer push cancels the older run. On main each commit gets
+  # its own group, so every merge keeps its result (none is cancelled or dropped from the queue).
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  eslint:
+    name: ESLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      # Warnings fail too: a PR passes only when every rule passes.
+      - run: npm run lint -- --max-warnings=0

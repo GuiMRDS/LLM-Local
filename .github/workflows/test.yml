@@ -1,0 +1,31 @@
+# Tests on every PR into main and every push to main.
+# Windows, because the app (metrics, process handling) targets Windows 11.
+name: Tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A PR shares one group, so a newer push cancels the older run. On main each commit gets
+  # its own group, so every merge keeps its result (none is cancelled or dropped from the queue).
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      # Unit + screen tests, plus the Windows-only ones with real processes and the real
+      # metrics loop. The Ollama integration test is skipped (needs INTEGRATION=1).
+      - run: npm test
