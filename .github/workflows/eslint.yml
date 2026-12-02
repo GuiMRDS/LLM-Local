@@ -1,0 +1,37 @@
+# ESLint on every PR into main and every push to main.
+# Doesn't depend on the OS (.gitattributes forces LF everywhere),
+# so it runs on Linux, which starts and installs faster than Windows.
+name: ESLint
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # No check opens a window; skip Electron's ~100 MB binary.
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
+jobs:
+  eslint:
+    name: ESLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Warnings fail too: a PR passes only when every rule passes.
+      - run: npm run lint -- --max-warnings=0

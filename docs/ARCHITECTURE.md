@@ -233,6 +233,6 @@ Each slice ends with something visible and tests at the interface of the modules
 | Windows only        | real processes through `NodeCommandRunner` (the Runtime's parent is not the test process; a crash reports its stderr) and the real PowerShell/CIM metrics loop                                                 | `packages/core/test/*.windows.test.ts`          |
 | Real Runtime        | Ollama start → load → unload → stop, only with `INTEGRATION=1`                                                                                                                                                 | `packages/core/test/ollama.integration.test.ts` |
 
-CI (`.github/workflows/ci.yml`) runs on every push, on `windows-latest` with Node 24: `npm ci` (Electron's binary skipped), typecheck, lint, format check, `npm test` (everything above except the real-Runtime test) and build. Locally, Husky + lint-staged run ESLint and Prettier on staged files before every commit.
+CI is one workflow per check in `.github/workflows/`, each its own PR check (and required status check): `eslint.yml` (`npm run lint -- --max-warnings=0`), `prettier.yml` (`npm run format:check`) and `typecheck.yml` on `ubuntu-latest`; `test.yml` (`npm test`, everything above except the real-Runtime test) and `build.yml` on `windows-latest`. All run on every pull request into `main` and every push to `main`, with Node 24 and `npm ci` (Electron's binary skipped).
 
 Not automated: the Electron window and tray (checked by hand), and anything needing a real Ollama or LM Studio in CI.

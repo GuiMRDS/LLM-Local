@@ -11,7 +11,7 @@ Read before changing things:
 
 ## Done means
 
-Every change ends with all five green, the same checks CI runs on `windows-latest`:
+Every change ends with all five green, the same checks CI runs on every PR, one workflow each in `.github/workflows/` (ESLint also fails on warnings):
 
 `npm run typecheck` · `npm run lint` · `npm run format:check` · `npm test` · `npm run build`
 
