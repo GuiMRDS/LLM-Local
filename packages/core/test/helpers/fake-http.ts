@@ -3,7 +3,15 @@ import type { AddressInfo } from "node:net";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-export type Route = (body: any, req: IncomingMessage) => { status?: number; json: unknown };
+/**
+ * A route answers with `json`, or streams `chunks` (raw text, e.g. recorded NDJSON or SSE lines)
+ * with `chunkDelayMs` between them; `hang: true` then keeps the response open forever (a model
+ * that stopped answering), so timeouts and cancelling can be tested.
+ */
+export type RouteReply =
+  | { status?: number; json: unknown }
+  | { status?: number; chunks: string[]; chunkDelayMs?: number; hang?: boolean };
+export type Route = (body: any, req: IncomingMessage) => RouteReply;
 
 /**
  * Local HTTP server standing in for a Runtime's API.
@@ -27,9 +35,20 @@ export async function startFakeHttp(routes: Record<string, Route>) {
       res.end(JSON.stringify({ error: "not found" }));
       return;
     }
-    const { status = 200, json } = route(body, req);
-    res.writeHead(status, { "content-type": "application/json" });
-    res.end(JSON.stringify(json));
+    const reply = route(body, req);
+    const status = reply.status ?? 200;
+    if ("json" in reply) {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(reply.json));
+      return;
+    }
+    res.writeHead(status, { "content-type": "application/x-ndjson" });
+    for (const chunk of reply.chunks) {
+      if (res.destroyed) return;
+      res.write(chunk);
+      if (reply.chunkDelayMs) await new Promise((r) => setTimeout(r, reply.chunkDelayMs));
+    }
+    if (!reply.hang) res.end();
   };
   const server = createServer((req, res) => void handle(req, res));
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -47,6 +66,13 @@ export async function startFakeHttp(routes: Record<string, Route>) {
 
 export const fixture = (...parts: string[]) =>
   JSON.parse(readFileSync(path.join(import.meta.dirname, "..", "fixtures", ...parts), "utf8"));
+
+/** A recorded stream, as raw text (NDJSON or SSE). */
+export const fixtureText = (...parts: string[]) =>
+  readFileSync(path.join(import.meta.dirname, "..", "fixtures", ...parts), "utf8");
+
+/** Splits a recorded stream into its lines, newline kept, to send them one by one. */
+export const streamLines = (text: string) => text.split(/(?<=\n)/).filter((l) => l.trim());
 
 export const fixtureDir = (...parts: string[]) =>
   path.join(import.meta.dirname, "..", "fixtures", ...parts);
