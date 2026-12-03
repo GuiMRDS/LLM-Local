@@ -82,17 +82,13 @@ async function streamTest(
   try {
     for await (const e of events) {
       if (e.type === "result") onResult?.(e.result);
-      if (!res.destroyed)
-        res.write(`${JSON.stringify(e)}
-`);
+      if (!res.destroyed) res.write(`${JSON.stringify(e)}\n`);
     }
   } catch (err) {
     // Unexpected: the stream still ends with a result the UI understands.
     const message = err instanceof Error ? err.message : String(err);
     const result = failedResult("chat", `Falha inesperada: ${message}`);
-    if (!res.destroyed)
-      res.write(`${JSON.stringify({ type: "result", result })}
-`);
+    if (!res.destroyed) res.write(`${JSON.stringify({ type: "result", result })}\n`);
   }
   res.end();
 }
