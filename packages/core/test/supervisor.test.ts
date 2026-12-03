@@ -9,9 +9,10 @@ function setup(providers: FakeProvider[], cache?: ModelCache) {
   const sup = createSupervisor({ providers, systemMemory: system, modelCache: cache });
   const snapshots: Snapshot[] = [];
   const notices: Notice[] = [];
-  sup.subscribe((e) =>
-    e.type === "snapshot" ? snapshots.push(e.snapshot) : notices.push(e.notice),
-  );
+  sup.subscribe((e) => {
+    if (e.type === "snapshot") snapshots.push(e.snapshot);
+    if (e.type === "notice") notices.push(e.notice);
+  });
   return { sup, snapshots, notices };
 }
 

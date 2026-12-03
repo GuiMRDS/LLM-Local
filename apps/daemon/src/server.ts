@@ -117,11 +117,10 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
     const send = (event: string, data: unknown) =>
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     send(SSE_EVENTS.snapshot, supervisor.getSnapshot());
-    const unsubscribe = supervisor.subscribe((e) =>
-      e.type === "snapshot"
-        ? send(SSE_EVENTS.snapshot, e.snapshot)
-        : send(SSE_EVENTS.notice, e.notice),
-    );
+    const unsubscribe = supervisor.subscribe((e) => {
+      if (e.type === "snapshot") send(SSE_EVENTS.snapshot, e.snapshot);
+      if (e.type === "notice") send(SSE_EVENTS.notice, e.notice);
+    });
     if (opts.activity) send(SSE_EVENTS.activity, opts.activity.list());
     const unsubscribeActivity = opts.activity?.subscribe((list) => send(SSE_EVENTS.activity, list));
     if (opts.servers) send(SSE_EVENTS.servers, opts.servers.list());

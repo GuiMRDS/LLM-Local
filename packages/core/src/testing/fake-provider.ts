@@ -81,6 +81,11 @@ export class FakeProvider implements RuntimeProvider {
 
   private async act(action: FakeHoldable, label: string, signal?: AbortSignal) {
     this.calls.push(label);
+    // Like fetch: a signal that is already aborted fails right away.
+    if (signal?.aborted && (this.holds.has(action) || action === "test")) {
+      this.calls.push(`cancelled:${label}`);
+      throw new ActionCancelledError();
+    }
     if (this.holds.has(action)) {
       await new Promise<void>((resolve, reject) => {
         this.gates.set(action, resolve);

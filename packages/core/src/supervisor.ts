@@ -1,6 +1,12 @@
 import os from "node:os";
+import {
+  MODEL_TEST_EMBED_TEXT,
+  MODEL_TEST_MAX_TOKENS,
+  type Action,
+  type ModelTestEvent,
+  type ModelTestResult,
+} from "@reator-llm-local/shared";
 import type {
-  Action,
   Model,
   Notice,
   PendingAction,
@@ -8,11 +14,28 @@ import type {
   RuntimeView,
   Snapshot,
 } from "@reator-llm-local/shared";
-import { actionFailed, cancelled, conflict, notAllowed, notFound } from "./errors.ts";
+import {
+  ActionCancelledError,
+  actionFailed,
+  cancelled,
+  conflict,
+  notAllowed,
+  notFound,
+} from "./errors.ts";
+import { failedResult } from "./model-test.ts";
 import type { LoadedInstanceInfo, ModelInfo, RuntimeProvider } from "./provider.ts";
 
 export type SupervisorEvent =
-  { type: "snapshot"; snapshot: Snapshot } | { type: "notice"; notice: Notice };
+  | { type: "snapshot"; snapshot: Snapshot }
+  | { type: "notice"; notice: Notice }
+  /** A Teste de modelo finished (or was cancelled): the Histórico records it. */
+  | { type: "test"; runtimeId: string; modelId: string; model: ModelInfo; result: ModelTestResult };
+
+export interface TestRequest {
+  runtimeId: string;
+  modelId: string;
+  prompt: string;
+}
 
 /** Last full model lists, keyed by Runtime id. Fills gaps in offline listings. */
 export interface ModelCache {
@@ -36,6 +59,13 @@ export interface RuntimeSupervisor {
   subscribe(listener: (e: SupervisorEvent) => void): () => void;
   /** Throws SupervisorError: conflict | not_found | not_allowed | action_failed. */
   perform(action: Action): Promise<void>;
+  /**
+   * Teste de modelo (ADR-0010). Checks everything before returning, throwing SupervisorError
+   * (not_found, conflict, not_allowed: not running or not loaded), then holds the Runtime's
+   * lock until the returned stream ends. Iterate it to the end (or `return()` it): the lock
+   * is released when it finishes, however it finishes. `signal` or the "cancel" Ação stop it.
+   */
+  test(request: TestRequest, signal?: AbortSignal): AsyncIterable<ModelTestEvent>;
 }
 
 interface Entry {
@@ -288,18 +318,93 @@ export function createSupervisor(opts: SupervisorOptions): RuntimeSupervisor {
     test: "testar",
   };
 
-  /** "Cancelar": only what is being started or loaded can be cancelled. */
+  /** "Cancelar": only what is being started, loaded or tested can be cancelled. */
   const cancel = async (e: Entry) => {
     const kind = e.pending?.kind;
-    if (!e.abort || (kind !== "start" && kind !== "load")) {
-      throw notAllowed(`Nada sendo ligado ou carregado em ${e.provider.displayName}.`);
+    if (!e.abort || (kind !== "start" && kind !== "load" && kind !== "test")) {
+      throw notAllowed(`Nada sendo ligado, carregado ou testado em ${e.provider.displayName}.`);
     }
     e.abort.abort();
     // Answer once the Provider has undone its work, so the UI sees the final state.
     await e.inflight?.catch(() => {});
   };
 
+  /** Runs one test while the Runtime's lock is held; always yields exactly one result. */
+  async function* runTest(
+    e: Entry,
+    model: ModelInfo,
+    prompt: string,
+    signal: AbortSignal,
+  ): AsyncGenerator<ModelTestEvent> {
+    const testKind = model.kind === "embedding" ? "embedding" : "chat";
+    let result: ModelTestResult | null = null;
+    try {
+      if (testKind === "embedding") {
+        result = await e.provider.testEmbedding(model.id, { text: MODEL_TEST_EMBED_TEXT, signal });
+      } else {
+        const events = e.provider.testModel(model.id, {
+          prompt,
+          maxTokens: MODEL_TEST_MAX_TOKENS,
+          signal,
+        });
+        for await (const ev of events) {
+          if (ev.type === "result") result = ev.result;
+          else yield ev;
+        }
+      }
+    } catch (err) {
+      result =
+        err instanceof ActionCancelledError || signal.aborted
+          ? { ...failedResult(testKind, "Teste cancelado."), outcome: "cancelled" }
+          : failedResult(testKind, `Falha inesperada: ${errorMessage(err)}`);
+    }
+    result ??= failedResult(testKind, "O teste terminou sem resultado.");
+    if (signal.aborted && result.outcome !== "cancelled") {
+      result = { ...result, outcome: "cancelled", reason: "Teste cancelado." };
+    }
+    emit({ type: "test", runtimeId: e.provider.id, modelId: model.id, model, result });
+    yield { type: "result", result };
+  }
+
   return {
+    test(request, signal) {
+      const e = entryFor(request.runtimeId);
+      const name = e.provider.displayName;
+      if (e.pending) {
+        throw conflict(`${name} já está executando outra ação (${actionLabel[e.pending.kind]}).`);
+      }
+      if (e.state !== "running") throw notAllowed(`${name} precisa estar ligado.`);
+      const model = e.models.find((m) => m.id === request.modelId);
+      if (!model) throw notFound(`Modelo desconhecido em ${name}: ${request.modelId}`);
+      if (!e.instances.some((i) => i.modelId === model.id)) {
+        throw notAllowed("Carregue o modelo para testar.");
+      }
+
+      const controller = new AbortController();
+      e.pending = { kind: "test", modelId: model.id };
+      e.abort = controller;
+      let settle!: () => void;
+      e.inflight = new Promise<void>((r) => (settle = r));
+      publish();
+      const combined = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
+
+      const inner = runTest(e, model, request.prompt, combined);
+      return (async function* () {
+        try {
+          yield* inner;
+        } finally {
+          // Also runs when the caller stops early (closed request): never leave the lock held.
+          if (!combined.aborted) controller.abort();
+          await inner.return(undefined).catch(() => {});
+          e.pending = null;
+          e.abort = null;
+          e.inflight = null;
+          settle();
+          publish();
+        }
+      })();
+    },
+
     async start() {
       if (opts.modelCache) cache = await opts.modelCache.load().catch(() => ({}));
       await Promise.all([...entries.values()].map((e) => refresh(e)));

@@ -4,6 +4,8 @@ import {
   ActivityEvent,
   type ActivityKind,
   type Model,
+  type ModelTestResult,
+  type ModelTestSummary,
   type RuntimeState,
   type RuntimeUsage,
   type RuntimeView,
@@ -47,12 +49,63 @@ function gb(bytes: number | null): string {
   return `${n} ${units[i]}`;
 }
 
-const modelInfo = (m: Model): ActivityEvent["model"] => ({
+const modelInfo = (
+  m: Pick<Model, "family" | "parameterSize" | "quantization" | "kind">,
+): ActivityEvent["model"] => ({
   family: m.family,
   parameterSize: m.parameterSize,
   quantization: m.quantization,
   kind: m.kind,
 });
+
+/** "42,5": pt-BR, like the rest of the UI. */
+const num = (v: number, digits = 0) =>
+  v.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** A finished Teste de modelo, as the Histórico keeps it: numbers only, never text. */
+export interface TestRecord {
+  runtimeId: string | null;
+  /** Tests on a server that isn't a Runtime. */
+  server?: { url: string; name: string };
+  modelId: string;
+  model?: Pick<Model, "family" | "parameterSize" | "quantization" | "kind"> | null;
+  result: ModelTestResult;
+}
+
+/** The history line for a finished test; null for a cancelled one (not recorded). */
+export function testChange(r: TestRecord): Omit<ActivityEvent, "id" | "at"> | null {
+  const { result } = r;
+  if (result.outcome === "cancelled") return null;
+  const summary: ModelTestSummary = {
+    testKind: result.testKind,
+    outcome: result.outcome,
+    reason: result.reason,
+    firstTokenMs: result.firstTokenMs,
+    tokensPerSecond: result.tokensPerSecond,
+    tokens: result.tokens,
+    totalMs: result.totalMs,
+    estimated: result.estimated,
+    dimensions: result.dimensions,
+  };
+  const what =
+    result.outcome === "failed"
+      ? "teste falhou"
+      : result.testKind === "embedding" && result.dimensions !== null
+        ? `${num(result.dimensions)} dimensões`
+        : result.tokensPerSecond !== null
+          ? `${result.estimated ? "≈ " : ""}${num(result.tokensPerSecond, 1)} tokens/s`
+          : "respondeu";
+  return {
+    kind: "tested",
+    runtimeId: r.runtimeId,
+    ...(r.server ? { server: r.server } : {}),
+    modelId: r.modelId,
+    ...(r.model ? { model: modelInfo(r.model) } : {}),
+    text: `${r.modelId} testado · ${what}`,
+    durationMs: result.totalMs,
+    test: summary,
+  };
+}
 
 /** What changed between two snapshots, in plain Portuguese. */
 export function diffRuntimes(prev: RuntimeView[] | null, next: RuntimeView[]): ActivityChange[] {
@@ -156,6 +209,8 @@ export interface ActivityLog {
   observeUsage(usage: RuntimeUsage[]): void;
   /** Newest first. */
   list(): ActivityEvent[];
+  /** A finished Teste de modelo becomes a "tested" event (cancelled ones are skipped). */
+  recordTest(record: TestRecord): void;
   /** Forgets every event (open sessions keep their timers). */
   clear(): void;
   /** Called with the whole list (newest first) after every change. */
@@ -316,6 +371,13 @@ export function createActivityLog(opts: ActivityLogOptions = {}): ActivityLog {
         // Busy time can't be split between models of one Runtime: each loaded one gets it.
         for (const [k, s] of inMemory) if (k.startsWith(`${u.runtimeId}/`)) s.activeMs += gap;
       }
+    },
+    recordTest(record) {
+      const change = testChange(record);
+      if (!change) return;
+      const at = now().toISOString();
+      events = [{ ...change, id: ++seq, at }, ...events].slice(0, max);
+      publish();
     },
     list: () => events,
     clear() {

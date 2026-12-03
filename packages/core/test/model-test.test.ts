@@ -203,7 +203,9 @@ describe("Teste de modelo over the OpenAI-compatible API", () => {
   });
 
   it("counts reasoning as generated but never shows it as the answer", async () => {
-    const s = await serve({ "POST /v1/chat/completions": () => ({ chunks: openAiReasoningSse }) });
+    const s = await serve({
+      "POST /v1/chat/completions": () => ({ chunks: openAiReasoningSse, chunkDelayMs: 1 }),
+    });
     const { tokens, reasoning, result } = await run(openAiChatTest(s.baseUrl, "qwen3:8b", opts));
     expect(tokens).toEqual([]);
     // One event per reasoning chunk (62 in the recording); the token count comes from `usage`,
