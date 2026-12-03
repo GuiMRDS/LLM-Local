@@ -18,6 +18,7 @@ export function App() {
       onRefreshServers={() => void d.refreshServers()}
       onAddServer={d.addServer}
       onRemoveServer={(url) => void d.removeServer(url)}
+      modelTest={d.modelTest}
     />
   );
 }

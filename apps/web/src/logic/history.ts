@@ -1,5 +1,6 @@
 import type { ActivityEvent, RuntimeView } from "@reator-llm-local/shared";
-import { kindLabel } from "./present.ts";
+import { fmtMs, fmtSpeed } from "./model-test.ts";
+import { fmtNum, kindLabel } from "./present.ts";
 
 /** Pure rules for the "Histórico" tab and the activity details. */
 
@@ -42,6 +43,19 @@ export function eventDetails(e: ActivityEvent): string[] {
     case "error":
       if (e.durationMs != null) out.push(`ficou ligado ${formatDuration(e.durationMs)}`);
       break;
+    case "tested": {
+      const t = e.test;
+      if (!t) break;
+      if (t.outcome === "failed") {
+        if (t.reason) out.push(t.reason);
+        break;
+      }
+      if (t.firstTokenMs !== null) out.push(`1º token em ${fmtMs(t.firstTokenMs)}`);
+      if (t.tokens !== null) out.push(`${fmtNum(t.tokens)} tokens`);
+      if (t.dimensions !== null) out.push(`${fmtNum(t.dimensions)} dimensões`);
+      if (t.totalMs > 0) out.push(`total ${fmtMs(t.totalMs)}`);
+      break;
+    }
   }
   return out;
 }
@@ -60,6 +74,8 @@ export interface ModelUsageRow {
   lastAt: string;
   /** Loaded right now, since when (null if not loaded). */
   loadedSince: string | null;
+  /** Speed of the last Teste de modelo that answered ("42,5 tokens/s"), if any. */
+  lastSpeed: string | null;
 }
 
 /**
@@ -74,7 +90,8 @@ export function modelUsage(
   const rows = new Map<string, ModelUsageRow>();
   // Oldest first, so the latest "loaded" wins as the open session.
   for (const e of [...events].reverse()) {
-    if (!e.modelId || !e.runtimeId || (e.kind !== "loaded" && e.kind !== "unloaded")) continue;
+    const counts = e.kind === "loaded" || e.kind === "unloaded" || e.kind === "tested";
+    if (!e.modelId || !e.runtimeId || !counts) continue;
     const k = `${e.runtimeId}/${e.modelId}`;
     const row =
       rows.get(k) ??
@@ -89,10 +106,16 @@ export function modelUsage(
         activeMs: 0,
         lastAt: e.at,
         loadedSince: null,
+        lastSpeed: null,
       } satisfies ModelUsageRow);
     row.spec = modelSpec(e.model) ?? row.spec;
     row.lastAt = e.at;
-    if (e.kind === "loaded") {
+    if (e.kind === "tested") {
+      const t = e.test;
+      if (t?.outcome === "ok" && t.tokensPerSecond !== null) {
+        row.lastSpeed = fmtSpeed(t.tokensPerSecond, t.estimated);
+      }
+    } else if (e.kind === "loaded") {
       row.loads += 1;
       row.bytes = e.bytes ?? row.bytes;
       row.loadedSince = e.at;

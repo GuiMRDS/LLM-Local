@@ -8,6 +8,7 @@ import type {
   Snapshot,
 } from "@reator-llm-local/shared";
 import { createDaemonClient, DaemonError, type DaemonClient } from "../api/daemon-client.ts";
+import { useModelTest, type ModelTest } from "./useModelTest.ts";
 
 const MAX_NOTICES = 20;
 /** ~6 minutes of samples at the daemon's ~2.5 s pace. */
@@ -32,6 +33,8 @@ export interface Dashboard {
   /** Resolves to an error message to show next to the field, or null when added. */
   addServer: (url: string) => Promise<string | null>;
   removeServer: (url: string) => Promise<void>;
+  /** The open Teste de modelo card. */
+  modelTest: ModelTest;
 }
 
 let localSeq = 0;
@@ -45,6 +48,7 @@ export function useDashboard(client?: DaemonClient): Dashboard {
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [metrics, setMetrics] = useState<Metrics[]>([]);
   const [servers, setServers] = useState<LocalServer[]>([]);
+  const modelTest = useModelTest(clientRef);
 
   const onMetrics = useCallback((m: Metrics) => {
     setMetrics((prev) => [...prev, m].slice(-MAX_METRICS));
@@ -127,6 +131,7 @@ export function useDashboard(client?: DaemonClient): Dashboard {
   }, []);
 
   return {
+    modelTest,
     servers,
     refreshServers,
     addServer,

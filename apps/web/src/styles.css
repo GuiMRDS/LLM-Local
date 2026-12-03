@@ -532,7 +532,7 @@ h1 .dim {
 .thead,
 .row {
   display: grid;
-  grid-template-columns: 2.2fr 1fr 1fr 0.8fr 0.9fr 0.9fr 1.7fr 140px;
+  grid-template-columns: 2.2fr 1fr 1fr 0.8fr 0.9fr 0.9fr 1.7fr 230px;
   gap: 12px;
   align-items: center;
   padding: 0 20px;
@@ -1465,7 +1465,7 @@ body {
 }
 .hist-model-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 12px;
   margin-top: 10px;
 }
@@ -2220,4 +2220,184 @@ html.desktop ::-webkit-scrollbar-thumb {
   background: var(--line-2);
   border-radius: 10px;
   border: 3px solid var(--bg);
+}
+
+/* Teste de modelo (ADR-0010): a row expansion under the model (Controle) or the server
+   (Servidores). Yellow edge: the AI is in use; the answer is plain mono text in its own
+   scrolling box. */
+.btn[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+.btn[aria-disabled="true"]:hover {
+  border-color: var(--line-2);
+}
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.mtest {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  margin: 4px clamp(12px, 1.2vw, 20px) 14px;
+  padding: 16px clamp(16px, 1.4vw, 24px);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  animation: rise 0.4s var(--ease-out);
+}
+.mtest::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--yellow);
+}
+.mtest-head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mtest-head .m-id {
+  margin-top: 6px;
+}
+.mtest-form {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+}
+.mtest-field {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.mtest-field textarea,
+.mtest-pick select {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: 400 12.5px/1.5 var(--font-mono);
+  resize: vertical;
+  transition: border-color 0.2s;
+}
+.mtest-field textarea:focus,
+.mtest-pick select:focus {
+  border-color: var(--coolant);
+  outline: none;
+}
+.mtest-field textarea[readonly] {
+  color: var(--muted);
+}
+.mtest-count {
+  justify-self: end;
+  font: 400 11px var(--font-mono);
+  color: var(--dim);
+}
+.mtest-pick {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+}
+.mtest-embed {
+  flex: 1;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.mtest-embed q {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.mtest-warn {
+  margin: 0;
+  font-size: 12px;
+  color: var(--warn);
+}
+.mtest-answer {
+  max-height: 150px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  font: 400 12.5px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+.mtest-answer[data-placeholder] {
+  color: var(--dim);
+}
+.mtest-result {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  min-height: 20px;
+}
+.mtest-result:empty {
+  display: none;
+}
+.mtest-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 13px var(--font-body);
+}
+.mtest[data-outcome="ok"] .mtest-verdict {
+  color: var(--ok);
+}
+.mtest[data-outcome="failed"] .mtest-verdict {
+  color: var(--err);
+}
+.mtest[data-outcome="cancelled"] .mtest-verdict {
+  color: var(--muted);
+}
+.mtest-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+}
+.mtest-metrics div {
+  display: grid;
+  gap: 4px;
+}
+.mtest-metrics dd {
+  margin: 0;
+  font: 500 16px var(--font-display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mtest-running {
+  font: 500 11px var(--font-mono);
+  color: var(--yellow);
+  animation: blink 1.2s var(--ease-io) infinite;
+}
+@media (max-width: 980px) {
+  .row-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 600px) {
+  .mtest-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .mtest-form .btn {
+    justify-content: center;
+  }
 }

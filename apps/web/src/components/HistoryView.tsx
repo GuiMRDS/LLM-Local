@@ -111,7 +111,7 @@ export function HistoryView({ events, snapshot, onClear }: HistoryViewProps) {
         <div className="table hist-usage">
           <div className="hist-bar">
             <span className="label">Uso por modelo</span>
-            <p>Vezes carregado, tempo na memória e tempo trabalhando.</p>
+            <p>Vezes carregado, tempo na memória, tempo trabalhando e o último teste.</p>
           </div>
           <div className="tbody">
             {usage.length === 0 ? (
@@ -153,6 +153,10 @@ export function HistoryView({ events, snapshot, onClear }: HistoryViewProps) {
                       <span className="label">Em uso</span>
                       <b>{u.activeMs ? formatDuration(u.activeMs) : "—"}</b>
                     </div>
+                    <div>
+                      <span className="label">Última velocidade</span>
+                      <b>{u.lastSpeed ?? "—"}</b>
+                    </div>
                   </div>
                 </div>
               ))
@@ -173,7 +177,7 @@ export function HistoryView({ events, snapshot, onClear }: HistoryViewProps) {
             {days.length === 0 ? (
               <div className="empty">
                 {events.length === 0
-                  ? "Histórico vazio. Ligar, desligar, carregar e descarregar aparecem aqui."
+                  ? "Histórico vazio. Ligar, desligar, carregar, descarregar e testar aparecem aqui."
                   : "Nada neste filtro."}
               </div>
             ) : (

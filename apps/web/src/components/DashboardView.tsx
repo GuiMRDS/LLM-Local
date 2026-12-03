@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   Action,
   ActivityEvent,
@@ -7,6 +7,8 @@ import type {
   Notice,
   Snapshot,
 } from "@reator-llm-local/shared";
+import type { ModelTest } from "../hooks/useModelTest.ts";
+import { testTargetKey } from "../logic/model-test.ts";
 import { formatBytes } from "../logic/present.ts";
 import { ActivityMenu } from "./ActivityMenu.tsx";
 import { GaugeDefs } from "./Gauge.tsx";
@@ -30,6 +32,8 @@ export interface DashboardViewProps {
   onRefreshServers: () => void;
   onAddServer: (url: string) => Promise<string | null>;
   onRemoveServer: (url: string) => void;
+  /** The open Teste de modelo card (Controle and Servidores). */
+  modelTest?: ModelTest;
 }
 
 type Tab = "control" | "usage" | "servers" | "history";
@@ -79,9 +83,19 @@ export function DashboardView({
   onRefreshServers,
   onAddServer,
   onRemoveServer,
+  modelTest,
 }: DashboardViewProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [tab, setTab] = useState<Tab>("control");
+  // Leaving a tab closes its test card (and stops a test still running).
+  const closeTest = modelTest?.close;
+  const shownTab = useRef(tab);
+  useEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    closeTest?.();
+  }, [tab, closeTest]);
+  const openKey = modelTest?.target ? testTargetKey(modelTest.target) : null;
   const total = snapshot?.system.totalRamBytes ?? 0;
   const used = snapshot ? total - snapshot.system.freeRamBytes : 0;
   const models = snapshot?.runtimes.flatMap((r) => r.models.map((m) => ({ r, m }))) ?? [];
@@ -167,6 +181,7 @@ export function DashboardView({
             onRefresh={onRefreshServers}
             onAdd={onAddServer}
             onRemove={onRemoveServer}
+            modelTest={modelTest}
           />
         ) : tab === "history" ? (
           <HistoryView events={events} snapshot={snapshot} onClear={onClearHistory} />
@@ -248,6 +263,28 @@ export function DashboardView({
                         model={m}
                         index={i}
                         onAction={onAction}
+                        {...(modelTest && {
+                          test:
+                            openKey ===
+                            testTargetKey({
+                              kind: "runtime",
+                              runtimeId: r.id,
+                              modelId: m.id,
+                              embedding: false,
+                            })
+                              ? modelTest.state
+                              : null,
+                          onToggleTest: () =>
+                            modelTest.toggle({
+                              kind: "runtime",
+                              runtimeId: r.id,
+                              modelId: m.id,
+                              embedding: m.kind === "embedding",
+                            }),
+                          onRunTest: modelTest.run,
+                          onCancelTest: modelTest.cancel,
+                          onCloseTest: modelTest.close,
+                        })}
                       />
                     ))
                   )}

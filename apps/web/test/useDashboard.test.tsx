@@ -51,6 +51,9 @@ function fakeClient() {
       }
     },
     async removeServer() {},
+    // Teste de modelo has its own tests (model-test.test.tsx).
+    async *testModel() {},
+    async *testServer() {},
   };
   return {
     client,
