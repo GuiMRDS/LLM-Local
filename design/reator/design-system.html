@@ -834,7 +834,8 @@
       .mtest {
         position: relative;
         display: grid;
-        gap: 14px;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+        gap: 12px 28px;
         padding: 16px 20px;
         border: 1px solid var(--line-2);
         border-radius: var(--r-md);
@@ -850,13 +851,18 @@
         border-radius: 2px;
         background: var(--yellow);
       }
-      .mtest-form {
+      .mtest-col {
         display: flex;
-        align-items: end;
-        gap: 12px;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
       }
-      .mtest-form textarea {
-        flex: 1;
+      .mtest-send {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .mtest textarea {
         padding: 8px 12px;
         border: 1px solid var(--line-2);
         border-radius: var(--r-sm);
@@ -1114,44 +1120,55 @@
           </div>
           <div class="card" style="grid-column: 1/-1">
             <span class="label">Teste de modelo</span>
-            <div class="grid g2" style="margin-top: 16px">
+            <div class="grid" style="margin-top: 16px; gap: 16px">
               <div class="mtest">
-                <span class="label">Pergunta de teste</span>
-                <div class="mtest-form">
-                  <textarea rows="2" aria-label="Pergunta de teste">Responda apenas: OK</textarea
-                  ><button class="btn sm ghost">Cancelar</button>
+                <div class="mtest-col">
+                  <span class="label">Teste de modelo · qwen3:8b</span>
+                  <textarea rows="2" aria-label="Pergunta de teste">Responda apenas: OK</textarea>
+                  <div class="mtest-send">
+                    <span class="note" style="margin: 0">19/500 caracteres</span
+                    ><button class="btn sm ghost">Cancelar</button>
+                  </div>
                 </div>
-                <div class="mtest-answer">OK</div>
-                <div class="mtest-result">
-                  <span class="mtest-verdict">✅ O modelo respondeu.</span>
-                  <dl class="mtest-metrics">
-                    <div>
-                      <dt class="label">1º token</dt>
-                      <dd>310 ms</dd>
-                    </div>
-                    <div>
-                      <dt class="label">Velocidade</dt>
-                      <dd>42,5 tokens/s</dd>
-                    </div>
-                    <div>
-                      <dt class="label">Tempo total</dt>
-                      <dd>1,8 s</dd>
-                    </div>
-                  </dl>
+                <div class="mtest-col">
+                  <div class="mtest-answer">OK</div>
+                  <div class="mtest-result">
+                    <span class="mtest-verdict">✅ O modelo respondeu.</span>
+                    <dl class="mtest-metrics">
+                      <div>
+                        <dt class="label">1º token</dt>
+                        <dd>310 ms</dd>
+                      </div>
+                      <div>
+                        <dt class="label">Velocidade</dt>
+                        <dd>42,5 tokens/s</dd>
+                      </div>
+                      <div>
+                        <dt class="label">Tempo total</dt>
+                        <dd>1,8 s</dd>
+                      </div>
+                    </dl>
+                  </div>
                 </div>
               </div>
               <div class="mtest">
-                <span class="label">Falha</span>
-                <div class="mtest-answer" style="color: var(--dim)">A resposta aparece aqui.</div>
-                <div class="mtest-result">
-                  <span class="mtest-verdict fail">❌ O modelo não respondeu em 60 s.</span>
+                <div class="mtest-col">
+                  <span class="label">Teste de modelo · llama3.2:3b</span>
+                  <textarea rows="2" aria-label="Pergunta de teste">Responda apenas: OK</textarea>
+                </div>
+                <div class="mtest-col">
+                  <div class="mtest-answer" style="color: var(--dim)">A resposta aparece aqui.</div>
+                  <div class="mtest-result">
+                    <span class="mtest-verdict fail">❌ O modelo não respondeu em 60 s.</span>
+                  </div>
                 </div>
               </div>
             </div>
-            <p class="note">
-              Expande a linha do modelo, um por vez. Enviar vira Cancelar no mesmo lugar; a resposta
-              é texto puro em mono, com rolagem própria; ✅/❌ e os números entram numa região
-              anunciada. Borda amarela: a IA está em uso.
+            <p class="note" style="margin-top: 14px">
+              Expande a linha do modelo, um por vez, em duas colunas compactas (a pergunta | a
+              resposta e os números; uma coluna em telas estreitas). Enviar vira Cancelar no mesmo
+              lugar; a resposta é texto puro em mono, com rolagem própria; ✅/❌ e os números entram
+              numa região anunciada. Borda amarela: a IA está em uso.
             </p>
           </div>
           <div class="card">
