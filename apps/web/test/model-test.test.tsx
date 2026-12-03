@@ -555,7 +555,7 @@ describe("Histórico", () => {
     render(<HistoryView events={[event]} snapshot={snapshot(runtime())} onClear={vi.fn()} />);
     expect(screen.getByText("qwen3:8b testado · 42,5 tokens/s")).toBeTruthy();
     expect(screen.getByText("1º token em 310 ms")).toBeTruthy();
-    expect(screen.getByText("Última velocidade")).toBeTruthy();
+    expect(screen.getByText("Último teste")).toBeTruthy();
     expect(screen.getByText("42,5 tokens/s")).toBeTruthy();
   });
 });

@@ -154,8 +154,8 @@ export function HistoryView({ events, snapshot, onClear }: HistoryViewProps) {
                       <b>{u.activeMs ? formatDuration(u.activeMs) : "—"}</b>
                     </div>
                     <div>
-                      <span className="label">Última velocidade</span>
-                      <b>{u.lastSpeed ?? "—"}</b>
+                      <span className="label">Último teste</span>
+                      <b className="hist-speed">{u.lastSpeed ?? "—"}</b>
                     </div>
                   </div>
                 </div>
