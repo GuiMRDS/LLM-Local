@@ -830,6 +830,79 @@
         letter-spacing: 0.1em;
         text-transform: uppercase;
       }
+      /* Teste de modelo: row expansion; yellow edge = the AI in use; answer in plain mono. */
+      .mtest {
+        position: relative;
+        display: grid;
+        gap: 14px;
+        padding: 16px 20px;
+        border: 1px solid var(--line-2);
+        border-radius: var(--r-md);
+        background: var(--surface-2);
+      }
+      .mtest::before {
+        content: "";
+        position: absolute;
+        left: -1px;
+        top: 14px;
+        bottom: 14px;
+        width: 2px;
+        border-radius: 2px;
+        background: var(--yellow);
+      }
+      .mtest-form {
+        display: flex;
+        align-items: end;
+        gap: 12px;
+      }
+      .mtest-form textarea {
+        flex: 1;
+        padding: 8px 12px;
+        border: 1px solid var(--line-2);
+        border-radius: var(--r-sm);
+        background: var(--surface);
+        color: var(--text);
+        font: 400 12.5px/1.5 var(--font-mono);
+        resize: none;
+      }
+      .mtest-answer {
+        max-height: 150px;
+        overflow-y: auto;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        background: var(--bg);
+        font: 400 12.5px/1.6 var(--font-mono);
+        white-space: pre-wrap;
+      }
+      .mtest-result {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 28px;
+      }
+      .mtest-verdict {
+        font: 500 13px var(--font-body);
+        color: var(--ok);
+      }
+      .mtest-verdict.fail {
+        color: var(--err);
+      }
+      .mtest-metrics {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 28px;
+        margin: 0;
+      }
+      .mtest-metrics div {
+        display: grid;
+        gap: 4px;
+      }
+      .mtest-metrics dd {
+        margin: 0;
+        font: 500 16px var(--font-display);
+        font-variant-numeric: tabular-nums;
+      }
     </style>
   </head>
   <body>
@@ -1038,6 +1111,48 @@
           <div class="card" style="grid-column: 1/-1">
             <span class="label">Linha de modelo</span>
             <div class="grid" style="margin-top: 16px" id="rowDemo"></div>
+          </div>
+          <div class="card" style="grid-column: 1/-1">
+            <span class="label">Teste de modelo</span>
+            <div class="grid g2" style="margin-top: 16px">
+              <div class="mtest">
+                <span class="label">Pergunta de teste</span>
+                <div class="mtest-form">
+                  <textarea rows="2" aria-label="Pergunta de teste">Responda apenas: OK</textarea
+                  ><button class="btn sm ghost">Cancelar</button>
+                </div>
+                <div class="mtest-answer">OK</div>
+                <div class="mtest-result">
+                  <span class="mtest-verdict">✅ O modelo respondeu.</span>
+                  <dl class="mtest-metrics">
+                    <div>
+                      <dt class="label">1º token</dt>
+                      <dd>310 ms</dd>
+                    </div>
+                    <div>
+                      <dt class="label">Velocidade</dt>
+                      <dd>42,5 tokens/s</dd>
+                    </div>
+                    <div>
+                      <dt class="label">Tempo total</dt>
+                      <dd>1,8 s</dd>
+                    </div>
+                  </dl>
+                </div>
+              </div>
+              <div class="mtest">
+                <span class="label">Falha</span>
+                <div class="mtest-answer" style="color: var(--dim)">A resposta aparece aqui.</div>
+                <div class="mtest-result">
+                  <span class="mtest-verdict fail">❌ O modelo não respondeu em 60 s.</span>
+                </div>
+              </div>
+            </div>
+            <p class="note">
+              Expande a linha do modelo, um por vez. Enviar vira Cancelar no mesmo lugar; a resposta
+              é texto puro em mono, com rolagem própria; ✅/❌ e os números entram numa região
+              anunciada. Borda amarela: a IA está em uso.
+            </p>
           </div>
           <div class="card">
             <span class="label">Avisos (toast)</span>
