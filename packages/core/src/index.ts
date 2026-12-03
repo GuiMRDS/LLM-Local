@@ -11,6 +11,7 @@ export {
   type SupervisorEvent,
   type SupervisorOptions,
   type ModelCache,
+  type TestRequest,
 } from "./supervisor.ts";
 export { SupervisorError, ActionCancelledError } from "./errors.ts";
 export { createFileModelCache } from "./model-cache.ts";
@@ -26,3 +27,4 @@ export * from "./metrics.ts";
 export * from "./activity.ts";
 export * from "./data-dir.ts";
 export * from "./servers.ts";
+export * from "./model-test.ts";
