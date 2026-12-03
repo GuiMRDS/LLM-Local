@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import type { LocalServer } from "@reator-llm-local/shared";
+import type { ModelTest } from "../hooks/useModelTest.ts";
 import { endpointsOf, isLocalAddress, sortServers, sourceLabel } from "../logic/servers.ts";
 import { Icon } from "./Icon.tsx";
+import { ModelTestCard } from "./ModelTestCard.tsx";
 
 export interface ServersViewProps {
   servers: LocalServer[];
@@ -9,6 +11,36 @@ export interface ServersViewProps {
   /** Resolves to an error message, or null when the address was added. */
   onAdd: (url: string) => Promise<string | null>;
   onRemove: (url: string) => void;
+  /** The open Teste de modelo card ("Testar conexão"). */
+  modelTest?: ModelTest;
+}
+
+/** Which of the server's models to test: the card opens once one is picked. */
+function ModelPicker({
+  server,
+  value,
+  onPick,
+}: {
+  server: LocalServer;
+  value: string;
+  onPick: (modelId: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="mtest-pick">
+      <label htmlFor={id} className="label">
+        Modelo para testar
+      </label>
+      <select id={id} value={value} onChange={(e) => onPick(e.target.value)}>
+        {!value && <option value="">Escolha um dos {server.models.length} modelos</option>}
+        {server.models.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 }
 
 /** One address with a copy button ("Copiado" for a moment after clicking). */
@@ -40,8 +72,11 @@ function CopyField({ label, value }: { label: string; value: string }) {
  * "Servidores": every local AI server that answers — here or on another machine the user
  * added — with the addresses to paste into other apps. Read-only: nothing is started here.
  */
-export function ServersView({ servers, onRefresh, onAdd, onRemove }: ServersViewProps) {
+export function ServersView({ servers, onRefresh, onAdd, onRemove, modelTest }: ServersViewProps) {
   const [address, setAddress] = useState("");
+  /** Server whose "Testar conexão" is open (before a model is picked). */
+  const [picking, setPicking] = useState<string | null>(null);
+  const testing = modelTest?.target?.kind === "server" ? modelTest.target : null;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -103,71 +138,146 @@ export function ServersView({ servers, onRefresh, onAdd, onRemove }: ServersView
               Nenhum servidor de IA respondendo. Ligue um no Controle ou adicione um endereço.
             </div>
           ) : (
-            list.map((s) => (
-              <article
-                key={s.url}
-                className="srv-row"
-                data-online={s.online || undefined}
-                aria-label={s.name}
-              >
-                <div className="srv-id">
-                  <div className="srv-name">
-                    <i aria-hidden="true" />
-                    <b>{s.name}</b>
-                    <span className="srv-state">{s.online ? "respondendo" : "sem resposta"}</span>
-                  </div>
-                  <div className="m-rt">
-                    {sourceLabel(s)}
-                    {!isLocalAddress(s.url) && " · outra máquina"}
-                    {s.version && ` · v${s.version}`}
-                  </div>
-                </div>
+            list.map((s) => {
+              const open = picking === s.url || testing?.url === s.url;
+              const canTest = s.online && s.models.length > 0;
+              const mayLoad = !s.apis.includes("ollama") && !s.runtimeId;
+              const pick = (modelId: string) => {
+                if (!modelId || !modelTest) return;
+                setPicking(null);
+                modelTest.toggle({
+                  kind: "server",
+                  url: s.url,
+                  serverName: s.name,
+                  modelId,
+                  mayLoad,
+                });
+              };
+              const closeTest = () => {
+                setPicking(null);
+                modelTest?.close();
+              };
+              const cardId = `srv-test-${s.url.replace(/[^\w-]/g, "-")}`;
+              return (
+                <Fragment key={s.url}>
+                  <article
+                    key={s.url}
+                    className="srv-row"
+                    data-online={s.online || undefined}
+                    aria-label={s.name}
+                  >
+                    <div className="srv-id">
+                      <div className="srv-name">
+                        <i aria-hidden="true" />
+                        <b>{s.name}</b>
+                        <span className="srv-state">
+                          {s.online ? "respondendo" : "sem resposta"}
+                        </span>
+                      </div>
+                      <div className="m-rt">
+                        {sourceLabel(s)}
+                        {!isLocalAddress(s.url) && " · outra máquina"}
+                        {s.version && ` · v${s.version}`}
+                      </div>
+                    </div>
 
-                <div className="srv-endpoints">
-                  {s.online ? (
-                    endpointsOf(s).map((e) => <CopyField key={e.label} {...e} />)
-                  ) : (
-                    <CopyField label="Endereço" value={s.url} />
-                  )}
-                </div>
+                    <div className="srv-endpoints">
+                      {s.online ? (
+                        endpointsOf(s).map((e) => <CopyField key={e.label} {...e} />)
+                      ) : (
+                        <CopyField label="Endereço" value={s.url} />
+                      )}
+                    </div>
 
-                <div className="srv-models">
-                  <span className="label">
-                    {s.models.length} modelo{s.models.length === 1 ? "" : "s"}
-                  </span>
-                  <div>
-                    {s.models.slice(0, 4).map((m) => (
-                      <span key={m} className="srv-chip">
-                        {m}
+                    <div className="srv-models">
+                      <span className="label">
+                        {s.models.length} modelo{s.models.length === 1 ? "" : "s"}
                       </span>
-                    ))}
-                    {s.models.length > 4 && (
-                      <span className="srv-chip more">+{s.models.length - 4}</span>
-                    )}
-                  </div>
-                </div>
+                      <div>
+                        {s.models.slice(0, 4).map((m) => (
+                          <span key={m} className="srv-chip">
+                            {m}
+                          </span>
+                        ))}
+                        {s.models.length > 4 && (
+                          <span className="srv-chip more">+{s.models.length - 4}</span>
+                        )}
+                      </div>
+                    </div>
 
-                <div className="srv-actions">
-                  {s.source === "manual" && (
-                    <button
-                      className="btn sm"
-                      onClick={() => onRemove(s.url)}
-                      aria-label={`Remover ${s.url}`}
+                    <div className="srv-actions">
+                      {modelTest && canTest && (
+                        <button
+                          className="btn sm"
+                          aria-expanded={open}
+                          aria-controls={open ? cardId : undefined}
+                          onClick={() =>
+                            open ? closeTest() : (modelTest.close(), setPicking(s.url))
+                          }
+                        >
+                          <Icon name="pulse" size={14} />
+                          Testar conexão
+                        </button>
+                      )}
+                      {s.source === "manual" && (
+                        <button
+                          className="btn sm"
+                          onClick={() => onRemove(s.url)}
+                          aria-label={`Remover ${s.url}`}
+                        >
+                          <Icon name="x" size={14} />
+                          Remover
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                  {open && modelTest && testing?.url === s.url ? (
+                    <ModelTestCard
+                      key={testing.modelId}
+                      id={cardId}
+                      modelId={testing.modelId}
+                      where={s.name}
+                      embedding={false}
+                      mayLoad={mayLoad}
+                      state={modelTest.state}
+                      onRun={modelTest.run}
+                      onCancel={modelTest.cancel}
+                      onClose={closeTest}
                     >
-                      <Icon name="x" size={14} />
-                      Remover
-                    </button>
-                  )}
-                </div>
-              </article>
-            ))
+                      {modelTest.state.phase !== "running" && (
+                        <ModelPicker server={s} value={testing.modelId} onPick={pick} />
+                      )}
+                    </ModelTestCard>
+                  ) : open ? (
+                    <section
+                      id={cardId}
+                      className="mtest"
+                      aria-label={`Testar conexão: ${s.name}`}
+                      onKeyDown={(e) => e.key === "Escape" && closeTest()}
+                    >
+                      <header className="mtest-head">
+                        <div>
+                          <span className="label">Teste de modelo</span>
+                          <div className="m-rt">{s.name}</div>
+                        </div>
+                        <button className="btn sm" onClick={closeTest} aria-label="Fechar teste">
+                          <Icon name="x" size={14} />
+                        </button>
+                      </header>
+                      <ModelPicker server={s} value="" onPick={pick} />
+                    </section>
+                  ) : null}
+                </Fragment>
+              );
+            })
           )}
         </div>
       </div>
       <p className="foot-note">
-        Só leitura: o Reator consulta estes endereços a cada 15 s e nunca liga ou desliga um
-        servidor que não controla. Portas verificadas nesta máquina: 11434, 1234, 8080, 8000, 5000,
-        5001, 1337, 4891.
+        O Reator consulta estes endereços a cada 15 s e nunca liga, desliga, carrega ou descarrega
+        nada num servidor que não controla. "Testar conexão" envia uma pergunta curta ao modelo
+        escolhido (no máximo 64 tokens) e mostra a resposta; o Histórico guarda só os números.
+        Portas verificadas nesta máquina: 11434, 1234, 8080, 8000, 5000, 5001, 1337, 4891.
       </p>
     </section>
   );

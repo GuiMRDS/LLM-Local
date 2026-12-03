@@ -39,18 +39,30 @@ export interface ModelControls {
   loaded: boolean;
   canLoad: boolean;
   canUnload: boolean;
-  /** "loading" / "unloading" while an Action on this Model is pending. */
-  pending: "loading" | "unloading" | null;
+  /** Teste de modelo: only on a loaded model, with the Runtime free (ADR-0010). */
+  canTest: boolean;
+  /** Why "Testar" is off, when it is. */
+  testHint: string | null;
+  /** "loading" / "unloading" / "testing" while something runs on this Model. */
+  pending: "loading" | "unloading" | "testing" | null;
 }
 
 export function modelControls(r: RuntimeView, m: Model): ModelControls {
   const running = r.state === "running" && r.pendingAction === null;
   const p = r.pendingAction?.modelId === m.id ? r.pendingAction.kind : null;
+  const canTest = running && m.loaded !== null;
   return {
     loaded: m.loaded !== null,
     canLoad: running && m.loaded === null,
-    canUnload: running && m.loaded !== null,
-    pending: p === "load" ? "loading" : p === "unload" ? "unloading" : null,
+    canUnload: canTest,
+    canTest,
+    testHint: canTest
+      ? null
+      : m.loaded === null
+        ? "Carregue o modelo para testar."
+        : "Aguarde a operação em andamento.",
+    pending:
+      p === "load" ? "loading" : p === "unload" ? "unloading" : p === "test" ? "testing" : null,
   };
 }
 

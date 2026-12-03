@@ -1,15 +1,26 @@
 import { existsSync } from "node:fs";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import fastifyStatic from "@fastify/static";
 import {
   SupervisorError,
   type ActivityLog,
+  failedResult,
+  normalizeServerUrl,
   InvalidServerUrlError,
   type ServerDirectory,
   type MetricsMonitor,
   type RuntimeSupervisor,
 } from "@reator-llm-local/core";
-import { Action, APP_ID, SSE_EVENTS, type ApiError } from "@reator-llm-local/shared";
+import {
+  Action,
+  APP_ID,
+  ModelTestRequest,
+  ServerTestRequest,
+  SSE_EVENTS,
+  type ApiError,
+  type ModelTestEvent,
+  type ModelTestResult,
+} from "@reator-llm-local/shared";
 
 export interface ServerOptions {
   supervisor: RuntimeSupervisor;
@@ -36,6 +47,51 @@ const STATUS: Record<ApiError["error"], number> = {
   cancelled: 409,
   action_failed: 502,
 };
+
+/** The first validation problem, in the user's words. */
+const firstIssue = (error: { issues: { message: string }[] }, fallback: string) =>
+  error.issues[0]?.message ?? fallback;
+
+/**
+ * Streams a Teste de modelo as NDJSON (ADR-0010): one JSON object per line, tokens and then
+ * one result. `start` throws SupervisorError before anything streams (→ JSON error with its
+ * status). The test is aborted when the client goes away (Cancelar, closed tab).
+ */
+async function streamTest(
+  reply: FastifyReply,
+  start: (signal: AbortSignal) => AsyncIterable<ModelTestEvent>,
+  onResult?: (result: ModelTestResult) => void,
+) {
+  const controller = new AbortController();
+  let events: AsyncIterable<ModelTestEvent>;
+  try {
+    events = start(controller.signal);
+  } catch (err) {
+    if (err instanceof SupervisorError) {
+      return reply.code(STATUS[err.code]).send({ error: err.code, message: err.message });
+    }
+    throw err;
+  }
+  reply.hijack();
+  const res = reply.raw;
+  res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-cache" });
+  // The response's close (not the request's: on a POST that fires once the body is read).
+  res.on("close", () => {
+    if (!res.writableFinished) controller.abort();
+  });
+  try {
+    for await (const e of events) {
+      if (e.type === "result") onResult?.(e.result);
+      if (!res.destroyed) res.write(`${JSON.stringify(e)}\n`);
+    }
+  } catch (err) {
+    // Unexpected: the stream still ends with a result the UI understands.
+    const message = err instanceof Error ? err.message : String(err);
+    const result = failedResult("chat", `Falha inesperada: ${message}`);
+    if (!res.destroyed) res.write(`${JSON.stringify({ type: "result", result })}\n`);
+  }
+  res.end();
+}
 
 export async function buildServer(opts: ServerOptions): Promise<FastifyInstance> {
   const { supervisor } = opts;
@@ -99,6 +155,67 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
     return { ok: true };
   });
 
+  // Finished tests go to the Histórico (cancelled ones are skipped by the log itself).
+  const stopRecording = supervisor.subscribe((e) => {
+    if (e.type !== "test") return;
+    opts.activity?.recordTest({
+      runtimeId: e.runtimeId,
+      modelId: e.modelId,
+      model: e.model,
+      result: e.result,
+    });
+  });
+  app.addHook("onClose", (_app, done) => {
+    stopRecording();
+    done();
+  });
+
+  /** Teste de modelo on a Runtime's loaded model. Model ids may contain "/": URL-encode them. */
+  app.post(
+    "/api/models/:runtimeId/:modelId/test",
+    async (req: FastifyRequest<{ Params: { runtimeId: string; modelId: string } }>, reply) => {
+      const parsed = ModelTestRequest.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: "bad_request", message: firstIssue(parsed.error, "Pedido inválido.") });
+      }
+      const { runtimeId, modelId } = req.params;
+      return streamTest(reply, (signal) =>
+        supervisor.test({ runtimeId, modelId, prompt: parsed.data.prompt }, signal),
+      );
+    },
+  );
+
+  /** Teste de modelo on a listed server; a server that is a Runtime goes through the Supervisor. */
+  app.post("/api/servers/test", async (req, reply) => {
+    const parsed = ServerTestRequest.safeParse(req.body);
+    if (!parsed.success || !opts.servers) {
+      return reply.code(400).send({
+        error: "bad_request",
+        message: parsed.success ? "Sem servidores." : firstIssue(parsed.error, "Pedido inválido."),
+      });
+    }
+    const { url, modelId, prompt } = parsed.data;
+    const servers = opts.servers;
+    const server = servers.list().find((s) => s.url === (normalizeServerUrl(url) ?? url));
+    const runtimeId = server?.runtimeId;
+    if (runtimeId && supervisor.getSnapshot().runtimes.some((r) => r.id === runtimeId)) {
+      return streamTest(reply, (signal) => supervisor.test({ runtimeId, modelId, prompt }, signal));
+    }
+    return streamTest(
+      reply,
+      (signal) => servers.test({ url, modelId, prompt }, signal),
+      (result) =>
+        opts.activity?.recordTest({
+          runtimeId: null,
+          server: server ? { url: server.url, name: server.name } : { url, name: url },
+          modelId,
+          result,
+        }),
+    );
+  });
+
   app.post("/api/activity/clear", (_req, reply) => {
     if (!opts.activity)
       return reply.code(404).send({ error: "not_found", message: "Sem histórico." });
@@ -117,11 +234,10 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
     const send = (event: string, data: unknown) =>
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     send(SSE_EVENTS.snapshot, supervisor.getSnapshot());
-    const unsubscribe = supervisor.subscribe((e) =>
-      e.type === "snapshot"
-        ? send(SSE_EVENTS.snapshot, e.snapshot)
-        : send(SSE_EVENTS.notice, e.notice),
-    );
+    const unsubscribe = supervisor.subscribe((e) => {
+      if (e.type === "snapshot") send(SSE_EVENTS.snapshot, e.snapshot);
+      if (e.type === "notice") send(SSE_EVENTS.notice, e.notice);
+    });
     if (opts.activity) send(SSE_EVENTS.activity, opts.activity.list());
     const unsubscribeActivity = opts.activity?.subscribe((list) => send(SSE_EVENTS.activity, list));
     if (opts.servers) send(SSE_EVENTS.servers, opts.servers.list());

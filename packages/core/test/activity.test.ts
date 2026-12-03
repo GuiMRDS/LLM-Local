@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ActivityEvent, RuntimeView } from "@reator-llm-local/shared";
+import type { ActivityEvent, ModelTestResult, RuntimeView } from "@reator-llm-local/shared";
 import { createActivityLog, createFileActivityStore, diffRuntimes } from "../src/activity.ts";
 
 const runtime = (over: Partial<RuntimeView> = {}): RuntimeView => ({
@@ -257,5 +257,87 @@ describe("activity", () => {
       }),
     );
     expect((await createFileActivityStore(file).load()).lastId).toBe(7);
+  });
+
+  describe("Teste de modelo", () => {
+    const result = (over: Partial<ModelTestResult> = {}): ModelTestResult => ({
+      testKind: "chat",
+      outcome: "ok",
+      reason: null,
+      firstTokenMs: 310,
+      tokensPerSecond: 42.46,
+      tokens: 2,
+      totalMs: 1840,
+      estimated: false,
+      dimensions: null,
+      reasoningOnly: false,
+      mayLoad: false,
+      ...over,
+    });
+    const model = {
+      family: "qwen3",
+      parameterSize: "8.2B",
+      quantization: "Q4_K_M",
+      kind: "chat" as const,
+    };
+
+    it("records a finished test with its numbers in pt-BR and no question or answer", () => {
+      const log = createActivityLog({ now: () => new Date("2026-12-03T10:00:00Z") });
+      log.recordTest({ runtimeId: "ollama", modelId: "qwen3:8b", model, result: result() });
+      const [e] = log.list();
+      expect(e).toMatchObject({
+        kind: "tested",
+        runtimeId: "ollama",
+        modelId: "qwen3:8b",
+        text: "qwen3:8b testado · 42,5 tokens/s",
+        durationMs: 1840,
+        test: { outcome: "ok", tokensPerSecond: 42.46, firstTokenMs: 310, tokens: 2 },
+      });
+      // The summary schema has no room for text, and the stored event has none.
+      expect(Object.keys(e!.test!)).not.toContain("reasoningOnly");
+      expect(JSON.stringify(e)).not.toMatch(/Responda|OK"/);
+    });
+
+    it("words failures, estimates, embeddings and server tests", () => {
+      const log = createActivityLog();
+      log.recordTest({
+        runtimeId: "ollama",
+        modelId: "a",
+        result: result({ outcome: "failed", reason: "O modelo não respondeu em 60 s." }),
+      });
+      log.recordTest({ runtimeId: "ollama", modelId: "b", result: result({ estimated: true }) });
+      log.recordTest({
+        runtimeId: "ollama",
+        modelId: "c",
+        result: result({ testKind: "embedding", tokensPerSecond: null, dimensions: 768 }),
+      });
+      log.recordTest({
+        runtimeId: null,
+        server: { url: "http://192.168.0.50:8080", name: "192.168.0.50:8080" },
+        modelId: "d",
+        result: result(),
+      });
+      expect(log.list().map((e) => e.text)).toEqual([
+        "d testado · 42,5 tokens/s",
+        "c testado · 768 dimensões",
+        "b testado · ≈ 42,5 tokens/s",
+        "a testado · teste falhou",
+      ]);
+      expect(log.list()[0]).toMatchObject({
+        runtimeId: null,
+        server: { name: "192.168.0.50:8080" },
+      });
+      expect(log.list()[3]!.test!.reason).toBe("O modelo não respondeu em 60 s.");
+    });
+
+    it("skips cancelled tests", () => {
+      const log = createActivityLog();
+      log.recordTest({
+        runtimeId: "ollama",
+        modelId: "a",
+        result: result({ outcome: "cancelled" }),
+      });
+      expect(log.list()).toEqual([]);
+    });
   });
 });

@@ -1,11 +1,25 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { LocalServer, ServerApi } from "@reator-llm-local/shared";
+import {
+  MODEL_TEST_MAX_TOKENS,
+  type LocalServer,
+  type ModelTestEvent,
+  type ServerApi,
+} from "@reator-llm-local/shared";
+import { ActionCancelledError, conflict, notAllowed, notFound } from "./errors.ts";
+import {
+  failedResult,
+  ollamaChatTest,
+  ollamaKeepAlive,
+  openAiChatTest,
+  type TestClock,
+} from "./model-test.ts";
 
 /**
  * Local AI servers: who answers on the well-known ports of this machine, plus addresses the
  * user added (they may be on other machines). Read-only: only GET requests, short timeouts,
- * nothing is ever started or stopped here.
+ * nothing is ever started or stopped here. The one exception is the Teste de modelo the user
+ * starts (ADR-0010): one bounded question to a model the server exposes.
  */
 
 export interface KnownServer {
@@ -133,6 +147,64 @@ export interface ServerDirectory {
   add(input: string): Promise<LocalServer>;
   remove(url: string): Promise<void>;
   subscribe(listener: (servers: LocalServer[]) => void): () => void;
+  /**
+   * Teste de modelo on a listed server that isn't a Runtime (those go through the Supervisor).
+   * Throws SupervisorError before streaming: not_found (address or model not listed),
+   * not_allowed (offline), conflict (a test already running on it). One test per address.
+   */
+  test(request: ServerTestInput, signal?: AbortSignal): AsyncIterable<ModelTestEvent>;
+}
+
+export interface ServerTestInput {
+  url: string;
+  modelId: string;
+  prompt: string;
+}
+
+/**
+ * Is `modelId` in memory on an OpenAI-compatible server? LM Studio says so in /api/v0/models;
+ * other servers can't tell (null), so the test warns that they may load it to answer.
+ */
+async function openAiLoaded(baseUrl: string, modelId: string): Promise<boolean | null> {
+  try {
+    const v0 = asRecord(await getJson(`${baseUrl}/api/v0/models`));
+    if (!Array.isArray(v0.data)) return null;
+    const m = v0.data.map(asRecord).find((x) => x.id === modelId);
+    return m ? m.state === "loaded" : null;
+  } catch {
+    return null;
+  }
+}
+
+async function* testServer(
+  server: LocalServer,
+  input: ServerTestInput,
+  signal: AbortSignal | undefined,
+  clock: TestClock | undefined,
+): AsyncGenerator<ModelTestEvent> {
+  const opts = { prompt: input.prompt, maxTokens: MODEL_TEST_MAX_TOKENS, signal };
+  const notInMemory = "O modelo não está na memória deste servidor.";
+  if (server.apis.includes("ollama")) {
+    let keepAlive: number | null;
+    try {
+      keepAlive = await ollamaKeepAlive(server.url, input.modelId);
+    } catch {
+      yield { type: "result", result: failedResult("chat", "O servidor não respondeu.") };
+      return;
+    }
+    if (keepAlive === null) {
+      yield { type: "result", result: failedResult("chat", notInMemory) };
+      return;
+    }
+    yield* ollamaChatTest(server.url, input.modelId, { ...opts, keepAlive }, clock);
+    return;
+  }
+  const loaded = await openAiLoaded(server.url, input.modelId);
+  if (loaded === false) {
+    yield { type: "result", result: failedResult("chat", notInMemory) };
+    return;
+  }
+  yield* openAiChatTest(server.url, input.modelId, { ...opts, mayLoad: loaded === null }, clock);
 }
 
 export interface ServerDirectoryOptions {
@@ -143,6 +215,8 @@ export interface ServerDirectoryOptions {
   intervalMs?: number;
   probe?: typeof probeServer;
   now?: () => Date;
+  /** Teste de modelo: time limit and clock (tests shorten them). */
+  testClock?: TestClock;
 }
 
 export class InvalidServerUrlError extends Error {}
@@ -159,6 +233,8 @@ export function createServerDirectory(opts: ServerDirectoryOptions = {}): Server
   let timer: ReturnType<typeof setInterval> | null = null;
   let scanning: Promise<void> | null = null;
   let lastSignature = "";
+  /** Addresses with a test running (one at a time per server). */
+  const testing = new Set<string>();
 
   const knownAt = (url: string) => known.find((k) => `http://${host}:${k.port}` === url);
 
@@ -244,6 +320,30 @@ export function createServerDirectory(opts: ServerDirectoryOptions = {}): Server
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    test(input, signal) {
+      const url = normalizeServerUrl(input.url) ?? input.url;
+      const server = servers.find((s) => s.url === url);
+      if (!server) throw notFound("Este endereço não está na lista de servidores.");
+      if (!server.online) throw notAllowed("O servidor não está respondendo.");
+      if (!server.models.includes(input.modelId)) {
+        throw notFound(`Modelo desconhecido neste servidor: ${input.modelId}`);
+      }
+      if (testing.has(url)) throw conflict("Já existe um teste em andamento neste servidor.");
+      testing.add(url);
+      const inner = testServer(server, input, signal, opts.testClock);
+      return (async function* () {
+        try {
+          yield* inner;
+        } catch (err) {
+          if (!(err instanceof ActionCancelledError)) throw err;
+          const result = failedResult("chat", "Teste cancelado.");
+          yield { type: "result", result: { ...result, outcome: "cancelled" } };
+        } finally {
+          await inner.return(undefined).catch(() => {});
+          testing.delete(url);
+        }
+      })();
     },
   };
 }

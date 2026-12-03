@@ -1,4 +1,12 @@
-import type { LoadedInstance, ModelKind } from "@reator-llm-local/shared";
+import type {
+  LoadedInstance,
+  ModelKind,
+  ModelTestEvent,
+  ModelTestResult,
+} from "@reator-llm-local/shared";
+import type { ChatTestOptions, EmbedTestOptions } from "./model-test.ts";
+
+export type { ChatTestOptions, EmbedTestOptions } from "./model-test.ts";
 
 export interface Detection {
   installed: boolean;
@@ -39,6 +47,10 @@ export interface ModelInfo {
  *   began (kill the process they spawned, free the model from memory) and throw
  *   ActionCancelledError. Cancelling never touches model files on disk.
  * - Actions only ever run a fixed set of commands.
+ * - `testModel` / `testEmbedding` (Teste de modelo, ADR-0010) only run on a model already in
+ *   memory and never load one or change its time in memory. `testModel` yields tokens and ends
+ *   with one `result`; failures are a result with a reason, aborting `signal` throws
+ *   ActionCancelledError.
  */
 export interface RuntimeProvider {
   readonly id: string;
@@ -50,4 +62,6 @@ export interface RuntimeProvider {
   listModels(): Promise<ModelInfo[]>;
   load(modelId: string, signal?: AbortSignal): Promise<void>;
   unload(modelId: string): Promise<void>;
+  testModel(modelId: string, opts: ChatTestOptions): AsyncIterable<ModelTestEvent>;
+  testEmbedding(modelId: string, opts: EmbedTestOptions): Promise<ModelTestResult>;
 }

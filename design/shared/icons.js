@@ -15,6 +15,7 @@
       '<rect x="3" y="6" width="18" height="11" rx="1.5"/><path d="M7 6v11M11 6v11M15 6v11M5 20h14"/>',
     live: '<path d="M4.9 16.5a9 9 0 0 1 0-9M19.1 7.5a9 9 0 0 1 0 9M8.2 14.2a4.5 4.5 0 0 1 0-4.4M15.8 9.8a4.5 4.5 0 0 1 0 4.4"/><circle cx="12" cy="12" r="1.2"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
     terminal: '<path d="M4 6l6 6-6 6M12 18h8"/>',
     box: '<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',

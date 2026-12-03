@@ -27,7 +27,8 @@ These hold the security and the user's promises. A change that bends one is an A
 - **Closing the app or the Daemon never switches a Runtime off.**
 - **Cancelling and unloading only touch processes and memory, never model files.**
 - **Observing LM Studio goes over HTTP and `.gguf` scans**: every `lms` command wakes the LM Studio service, so `lms` is for Actions only (ADR-0003).
-- **Servidores is read-only**: the Daemon only sends GETs to the addresses it lists; it never controls a server it doesn't own (ADR-0008).
+- **Servidores is read-only**: the Daemon only sends GETs to the addresses it lists, except the Teste de modelo the user starts (one bounded question to a model the server exposes, ADR-0010); it never starts, stops, loads or unloads anything on a server it doesn't own (ADR-0008).
+- **A Teste de modelo never loads a model** and holds the Runtime's lock like an Ação; the Histórico keeps its numbers, never the question or the answer (ADR-0010).
 - **Windows specifics live behind two seams**, `MetricsSource` and `CommandRunner`, so the shared schemas, the Supervisor and the web stay portable (ADR-0008).
 
 ## Web UI

@@ -8,7 +8,7 @@ The Reator is a platform to run and watch **local AI on any machine**: a laptop,
 
 - **Windows, Linux and macOS.** The seams that make this possible already exist: `MetricsSource` (Windows CIM loop today, a Node fallback elsewhere) and `CommandRunner` (the hidden-console launcher of ADR-0006 is Windows-only; a detached child is enough elsewhere). What's missing: Linux/macOS metrics with GPU (NVIDIA via `nvidia-smi`, AMD via `rocm-smi`, Apple via `powermetrics`/IOKit), per-process usage, and controlling Runtimes that run as system services (systemd, launchd).
 - **Network access is optional and off by default.** Local mode stays the default and the safest (ADR-0002: bound to `127.0.0.1`, no login). Opening the Daemon to the network will require login and HTTPS, and is an explicit choice of whoever installs it.
-- **Watching other machines is already possible, read-only.** The "Servidores" tab accepts addresses of other machines (e.g. a GPU server at home), shows whether they answer, their APIs and models, and never controls them. This needs no change to the security model: the Daemon only _queries_ addresses the user added.
+- **Watching other machines is already possible, read-only.** The "Servidores" tab accepts addresses of other machines (e.g. a GPU server at home), shows whether they answer, their APIs and models, and never controls them. This needs no change to the security model: the Daemon only _queries_ addresses the user added. (ADR-0010 adds one exception: the Teste de modelo the user starts sends one bounded question to a model the server exposes.)
 
 ## Consequences
 

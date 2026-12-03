@@ -4,6 +4,7 @@ import {
   ApiError,
   LocalServer,
   Metrics,
+  ModelTestEvent,
   Notice,
   Snapshot,
   SSE_EVENTS,
@@ -43,6 +44,81 @@ export interface DaemonClient {
   /** Adds an address (maybe another machine); throws DaemonError when it's invalid. */
   addServer(url: string): Promise<void>;
   removeServer(url: string): Promise<void>;
+  /**
+   * Teste de modelo on a Runtime's loaded model: the answer's tokens, then one result.
+   * Throws DaemonError before streaming when the Daemon refuses (not loaded, busy…).
+   * Aborting the signal closes the request, which cancels the test on the Daemon.
+   */
+  testModel(
+    runtimeId: string,
+    modelId: string,
+    prompt: string,
+    signal: AbortSignal,
+  ): AsyncIterable<ModelTestEvent>;
+  /** The same on a listed server ("Testar conexão" in Servidores). */
+  testServer(
+    url: string,
+    modelId: string,
+    prompt: string,
+    signal: AbortSignal,
+  ): AsyncIterable<ModelTestEvent>;
+}
+
+/** Reads an NDJSON response: one ModelTestEvent per line; unknown lines are skipped. */
+async function* readTestStream(res: Response): AsyncGenerator<ModelTestEvent> {
+  if (!res.body) return;
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      let nl: number;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        let data: unknown;
+        try {
+          data = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        const parsed = ModelTestEvent.safeParse(data);
+        if (parsed.success) yield parsed.data;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/** POST that answers with a test stream; refusals (non-2xx) become a DaemonError. */
+async function* postTest(
+  url: string,
+  body: unknown,
+  signal: AbortSignal,
+): AsyncGenerator<ModelTestEvent> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (err) {
+    if (signal.aborted) throw err;
+    throw new DaemonError("network", "Sem conexão com o daemon.");
+  }
+  if (!res.ok) {
+    const parsed = ApiError.safeParse(await res.json().catch(() => null));
+    throw parsed.success
+      ? new DaemonError(parsed.data.error, parsed.data.message)
+      : new DaemonError("action_failed", `Erro ${res.status}`);
+  }
+  yield* readTestStream(res);
 }
 
 /** JSON POST to the Daemon; any non-2xx becomes a DaemonError. */
@@ -104,5 +180,14 @@ export function createDaemonClient(baseUrl = ""): DaemonClient {
     refreshServers: () => post(`${baseUrl}/api/servers/refresh`, {}),
     addServer: (url) => post(`${baseUrl}/api/servers`, { url }),
     removeServer: (url) => post(`${baseUrl}/api/servers/remove`, { url }),
+
+    testModel: (runtimeId, modelId, prompt, signal) =>
+      postTest(
+        `${baseUrl}/api/models/${encodeURIComponent(runtimeId)}/${encodeURIComponent(modelId)}/test`,
+        { prompt },
+        signal,
+      ),
+    testServer: (url, modelId, prompt, signal) =>
+      postTest(`${baseUrl}/api/servers/test`, { url, modelId, prompt }, signal),
   };
 }
